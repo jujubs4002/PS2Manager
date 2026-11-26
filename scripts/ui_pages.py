@@ -52,30 +52,28 @@ def apply_window_icon(w):
 
 class NotificationPopup(ctk.CTkFrame):
     def __init__(self, master, message, kind="info"):
-        color = cfg.get_color("accent")
-        prefix = "ℹ"
+        accent = cfg.get_color("accent")
         if kind == "success":
-            color = cfg.get_color("success")
-            prefix = "✔"
+            accent = cfg.get_color("success")
         elif kind == "error":
-            color = cfg.get_color("danger")
-            prefix = "✖"
+            accent = cfg.get_color("danger")
         elif kind == "warning":
-            color = cfg.get_color("warning")
-            prefix = "⚠"
+            accent = cfg.get_color("warning")
         super().__init__(
-            master, fg_color=color,
+            master, fg_color=cfg.get_color("card_base"),
             corner_radius=cfg.get_radius("chip"),
-            border_width=cfg.get_border_width(),
-            border_color="#FFFFFF"
+            border_width=1,
+            border_color=accent
         )
+        bar = ctk.CTkFrame(self, width=3, fg_color=accent, corner_radius=0)
+        bar.pack(side="left", fill="y", padx=(0, 10))
         ctk.CTkLabel(
-            self, text=f"{prefix}  {message}",
-            font=("Segoe UI", 12, "bold"), text_color="#FFFFFF"
-        ).pack(padx=22, pady=10)
-        self.place(relx=0.5, rely=0.04, anchor="n")
+            self, text=message,
+            font=("Segoe UI Semibold", 11), text_color=cfg.get_color("text_main")
+        ).pack(side="left", padx=(4, 18), pady=8)
+        self.place(relx=0.5, rely=0.035, anchor="n")
         self.lift()
-        self.after(3200, self.dismiss)
+        self.after(3000, self.dismiss)
 
     def dismiss(self):
         try:
@@ -85,7 +83,6 @@ class NotificationPopup(ctk.CTkFrame):
 
 
 class HoverCard(ctk.CTkFrame):
-    """Card moderno com suporte integral ao Modo Batata (zero bindings e cantos retos)."""
     def __init__(self, master, **kwargs):
         self.default_fg = kwargs.get("fg_color", cfg.get_color("card_base"))
         self.hover_fg = kwargs.pop("hover_color", cfg.get_color("card_hover"))
@@ -126,49 +123,48 @@ class HoverCard(ctk.CTkFrame):
 
 
 class PageHeader(ctk.CTkFrame):
-    """Cabeçalho padronizado, espaçoso e elegante com barra de destaque, título, badge e subtítulo."""
     def __init__(self, master, title_text, subtitle_text="", badge_text=None, right_widget_builder=None):
         super().__init__(master, fg_color="transparent")
-        self.grid_columnconfigure(1, weight=1)
+        self.grid_columnconfigure(0, weight=1)
 
-        accent_bar = ctk.CTkFrame(
-            self, width=5, height=34 if subtitle_text else 26,
-            fg_color=cfg.get_color("accent"),
-            corner_radius=0 if cfg.is_potato() else 3
-        )
-        accent_bar.grid(row=0, column=0, rowspan=2 if subtitle_text else 1, sticky="ns", padx=(0, 12), pady=2)
+        top_bar = ctk.CTkFrame(self, fg_color="transparent")
+        top_bar.grid(row=0, column=0, sticky="ew")
+        top_bar.grid_columnconfigure(0, weight=1)
 
-        title_row = ctk.CTkFrame(self, fg_color="transparent")
-        title_row.grid(row=0, column=1, sticky="w")
+        title_row = ctk.CTkFrame(top_bar, fg_color="transparent")
+        title_row.grid(row=0, column=0, sticky="w")
 
         ctk.CTkLabel(
             title_row, text=title_text,
-            font=("Segoe UI Black", 20), text_color=cfg.get_color("text_main")
+            font=("Segoe UI Semibold", 18), text_color=cfg.get_color("text_main")
         ).pack(side="left")
 
         if badge_text:
             badge = ctk.CTkFrame(
-                title_row, fg_color=cfg.get_color("chip_bg"),
-                corner_radius=cfg.get_radius("chip"),
-                border_width=cfg.get_border_width(), border_color=cfg.get_color("accent")
+                title_row, fg_color=cfg.get_color("bg_main"),
+                corner_radius=4,
+                border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
             )
-            badge.pack(side="left", padx=10)
+            badge.pack(side="left", padx=(10, 0), pady=(2, 0))
             ctk.CTkLabel(
-                badge, text=badge_text, font=("Consolas", 10, "bold"),
-                text_color=cfg.get_color("highlight")
-            ).pack(padx=8, pady=2)
+                badge, text=badge_text, font=("Consolas", 10),
+                text_color=cfg.get_color("text_muted")
+            ).pack(padx=7, pady=1)
 
         if subtitle_text:
             ctk.CTkLabel(
-                self, text=subtitle_text,
-                font=("Segoe UI", 12), text_color=cfg.get_color("text_muted"),
+                top_bar, text=subtitle_text,
+                font=("Segoe UI", 11), text_color=cfg.get_color("text_muted"),
                 anchor="w"
-            ).grid(row=1, column=1, sticky="w", pady=(2, 0))
+            ).grid(row=1, column=0, sticky="w", pady=(2, 0))
 
         if right_widget_builder:
-            right_box = ctk.CTkFrame(self, fg_color="transparent")
-            right_box.grid(row=0, column=2, rowspan=2, sticky="e")
+            right_box = ctk.CTkFrame(top_bar, fg_color="transparent")
+            right_box.grid(row=0, column=1, rowspan=2 if subtitle_text else 1, sticky="e")
             right_widget_builder(right_box)
+
+        divider = ctk.CTkFrame(self, height=1, fg_color=cfg.get_color("border"), corner_radius=0)
+        divider.grid(row=1, column=0, sticky="ew", pady=(10, 0))
 
 
 def create_segmented_tabs(master, values, on_change):
@@ -179,14 +175,14 @@ def create_segmented_tabs(master, values, on_change):
     seg = ctk.CTkSegmentedButton(
         master,
         values=values,
-        font=("Segoe UI", 12, "bold"),
-        height=36,
+        font=("Segoe UI Semibold", 11),
+        height=32,
         corner_radius=cfg.get_radius("button"),
-        fg_color=cfg.get_color("card_base"),
+        fg_color=cfg.get_color("bg_main"),
         selected_color=cfg.get_color("accent"),
         selected_hover_color=cfg.get_hover("accent_hover", "accent"),
-        unselected_color=cfg.get_color("card_base"),
-        unselected_hover_color=cfg.get_hover("card_hover", "card_base"),
+        unselected_color=cfg.get_color("bg_main"),
+        unselected_hover_color=cfg.get_hover("card_hover", "bg_main"),
         text_color=cfg.get_color("text_main"),
         command=_wrapped
     )
@@ -195,9 +191,6 @@ def create_segmented_tabs(master, values, on_change):
     return seg
 
 
-# ==============================================================================
-# PÁGINA 1: USB MANAGER & OTIMIZADOR ANTI-TELA PRETA (FRAGMENTAÇÃO & HASH)
-# ==============================================================================
 class HashReportModal(ctk.CTkToplevel):
     def __init__(self, master, info):
         super().__init__(master)
@@ -209,13 +202,13 @@ class HashReportModal(ctk.CTkToplevel):
         self.after(80, lambda: apply_window_icon(self))
 
         ctk.CTkLabel(
-            self, text=info["filename"], font=("Segoe UI Black", 15),
-            text_color=cfg.get_color("highlight")
-        ).pack(pady=(18, 4), padx=20)
+            self, text=info["filename"], font=("Segoe UI Semibold", 14),
+            text_color=cfg.get_color("text_main")
+        ).pack(pady=(18, 4), padx=20, anchor="w")
         ctk.CTkLabel(
             self, text=f"{t('game_size')}: {info['size_str']}",
             font=("Consolas", 11), text_color=cfg.get_color("text_muted")
-        ).pack(pady=(0, 12))
+        ).pack(pady=(0, 12), padx=20, anchor="w")
 
         box = ctk.CTkTextbox(
             self, font=("Consolas", 12), height=130,
@@ -236,29 +229,32 @@ class HashReportModal(ctk.CTkToplevel):
             self.clipboard_append(report_txt)
             sound_fx.play_success()
 
+        def close_modal():
+            sound_fx.play_close()
+            self.destroy()
+
         btn_row = ctk.CTkFrame(self, fg_color="transparent")
         btn_row.pack(fill="x", padx=20, pady=15)
         ctk.CTkButton(
-            btn_row, text="COPY HASHES", height=36,
+            btn_row, text="Copy Hashes", height=34,
             fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
             corner_radius=cfg.get_radius("button"), command=copy_clip
         ).pack(side="left", expand=True, fill="x", padx=(0, 6))
         ctk.CTkButton(
-            btn_row, text=t("btn_close"), height=36,
+            btn_row, text=t("btn_close"), height=34,
             fg_color=cfg.get_color("card_base"), hover_color=cfg.get_hover("card_hover", "card_base"),
-            corner_radius=cfg.get_radius("button"), command=lambda: [sound_fx.play_close(), self.destroy()]
+            corner_radius=cfg.get_radius("button"), command=close_modal
         ).pack(side="right", expand=True, fill="x", padx=(6, 0))
 
 
 class UsbOptimizerPage(ctk.CTkFrame):
-    """Unifica Gerenciador de Unidades OPL + Verificador de Fragmentação & Hash (Anti-Tela Preta)."""
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
         self.app = app
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(2, weight=1)
 
-        PageHeader(self, t("tab_usb"), t("usb_sub"), badge_text="ANTI-BLACK SCREEN").grid(
+        PageHeader(self, t("tab_usb"), t("usb_sub")).grid(
             row=0, column=0, sticky="ew", pady=(0, 12)
         )
 
@@ -287,10 +283,11 @@ class UsbOptimizerPage(ctk.CTkFrame):
         top = ctk.CTkFrame(self.frm_drives, fg_color="transparent")
         top.grid(row=0, column=0, sticky="ew", pady=(0, 8))
         ctk.CTkButton(
-            top, text=t("usb_ref"), width=120, height=34, font=("Segoe UI", 11, "bold"),
-            fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
+            top, text=t("usb_ref"), width=110, height=32, font=("Segoe UI Semibold", 11),
+            fg_color=cfg.get_color("chip_bg"), hover_color=cfg.get_hover("card_hover", "chip_bg"),
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border"),
             corner_radius=cfg.get_radius("button"),
-            command=lambda: [sound_fx.play_click(), self.refresh()]
+            command=self._manual_refresh
         ).pack(side="right")
 
         self.drives_list = ctk.CTkScrollableFrame(
@@ -299,6 +296,10 @@ class UsbOptimizerPage(ctk.CTkFrame):
             border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
         )
         self.drives_list.grid(row=1, column=0, sticky="nsew")
+
+    def _manual_refresh(self):
+        sound_fx.play_click()
+        self.refresh()
 
     def _build_defrag_subpage(self):
         self.frm_defrag.grid_columnconfigure(0, weight=1)
@@ -433,20 +434,20 @@ class UsbOptimizerPage(ctk.CTkFrame):
             mp = d["mountpoint"]
             opl_info = DriveManager.analyze_opl_structure(mp)
             card = HoverCard(self.drives_list, fg_color=cfg.get_color("bg_main"))
-            card.pack(fill="x", padx=10, pady=8)
+            card.pack(fill="x", padx=10, pady=6)
 
             top_r = ctk.CTkFrame(card, fg_color="transparent")
             top_r.pack(fill="x", padx=16, pady=(12, 6))
             ctk.CTkLabel(
                 top_r, text=f"{mp}  [{d['fstype']}]",
-                font=("Segoe UI Black", 15), text_color=cfg.get_color("highlight")
+                font=("Consolas", 13, "bold"), text_color=cfg.get_color("text_main")
             ).pack(side="left")
             ctk.CTkLabel(
                 top_r, text=f"{d['used_str']} / {d['total_str']}  ({d['free_str']} free)",
-                font=("Consolas", 11, "bold"), text_color=cfg.get_color("text_muted")
+                font=("Consolas", 11), text_color=cfg.get_color("text_muted")
             ).pack(side="right")
 
-            bar = ctk.CTkProgressBar(card, height=8, progress_color=cfg.get_color("accent"))
+            bar = ctk.CTkProgressBar(card, height=6, progress_color=cfg.get_color("accent"))
             bar.pack(fill="x", padx=16, pady=(0, 10))
             bar.set(min(1.0, d["percent"] / 100.0))
 
@@ -454,13 +455,13 @@ class UsbOptimizerPage(ctk.CTkFrame):
             pills_row.pack(fill="x", padx=16, pady=(0, 12))
             for folder_name, exists in opl_info["folders"].items():
                 col = cfg.get_color("success") if exists else cfg.get_color("text_muted")
-                lbl_txt = f"✔ {folder_name}" if exists else f"• {folder_name}"
+                lbl_txt = f"[{folder_name}]" if exists else f"{folder_name}"
                 ctk.CTkLabel(
-                    pills_row, text=lbl_txt, font=("Consolas", 10, "bold"), text_color=col
+                    pills_row, text=lbl_txt, font=("Consolas", 10, "bold" if exists else "normal"), text_color=col
                 ).pack(side="left", padx=(0, 10))
 
             ctk.CTkButton(
-                pills_row, text=t("usb_fix_btn"), height=28, font=("Segoe UI", 11, "bold"),
+                pills_row, text=t("usb_fix_btn"), height=28, font=("Segoe UI Semibold", 11),
                 fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
                 corner_radius=cfg.get_radius("button"),
                 command=lambda m=mp: self._fix_opl_folders(m)
@@ -590,23 +591,26 @@ class UsbOptimizerPage(ctk.CTkFrame):
         UsbDefragWorker.compute_hashes(
             self.selected_game_item["path"],
             cb_prog=lambda v: self.app.after(0, lambda: self.prog_defrag.set(v)),
-            cb_done=lambda info: self.app.after(0, lambda: [
-                self.btn_hash.configure(state="normal"),
-                self.lbl_defrag_status.configure(text=f"MD5: {info['md5']}"),
-                sound_fx.play_success(),
-                HashReportModal(self.app, info)
-            ]),
-            cb_err=lambda e: self.app.after(0, lambda: [
-                self.btn_hash.configure(state="normal"),
-                sound_fx.play_error(),
-                messagebox.showerror(t("error"), e)
-            ])
+            cb_done=self._on_hash_done,
+            cb_err=self._on_hash_err
         )
 
+    def _on_hash_done(self, info):
+        def _ui():
+            self.btn_hash.configure(state="normal")
+            self.lbl_defrag_status.configure(text=f"MD5: {info['md5']}")
+            sound_fx.play_success()
+            HashReportModal(self.app, info)
+        self.app.after(0, _ui)
 
-# ==============================================================================
-# PÁGINA 2: EDITOR DE COMPATIBILIDADE & MODOS DO OPL (CFG + WIDESCREEN + GSM)
-# ==============================================================================
+    def _on_hash_err(self, err):
+        def _ui():
+            self.btn_hash.configure(state="normal")
+            sound_fx.play_error()
+            messagebox.showerror(t("error"), err)
+        self.app.after(0, _ui)
+
+
 class OplConfigPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
@@ -614,11 +618,10 @@ class OplConfigPage(ctk.CTkFrame):
         self.grid_columnconfigure((0, 1), weight=1)
         self.grid_rowconfigure(2, weight=1)
 
-        PageHeader(self, t("tab_opl_cfg"), t("opl_cfg_sub"), badge_text="CFG + GSM + 16:9").grid(
+        PageHeader(self, t("tab_opl_cfg"), t("opl_cfg_sub")).grid(
             row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14)
         )
 
-        # Barra superior: Pasta/USB + Jogo + Presets
         top_card = ctk.CTkFrame(
             self, fg_color=cfg.get_color("card_base"),
             corner_radius=cfg.get_radius("card"),
@@ -681,11 +684,10 @@ class OplConfigPage(ctk.CTkFrame):
             self.mode_vars[m] = v
             ctk.CTkSwitch(
                 left_card, text=t(f"opl_m{m}"), variable=v,
-                font=("Segoe UI", 11), progress_color=cfg.get_color("accent"),
+                font=("Segoe UI", 10), progress_color=cfg.get_color("accent"),
                 command=sound_fx.play_click
-            ).pack(anchor="w", padx=18, pady=8)
+            ).pack(anchor="w", padx=16, pady=8)
 
-        # Coluna Direita: GSM, Widescreen & DMA
         right_card = ctk.CTkFrame(
             self, fg_color=cfg.get_color("card_base"),
             corner_radius=cfg.get_radius("card"),
@@ -717,13 +719,13 @@ class OplConfigPage(ctk.CTkFrame):
         self.var_field_fix = ctk.BooleanVar(value=False)
         ctk.CTkSwitch(
             right_card, text=t("opl_field_fix"), variable=self.var_field_fix,
-            font=("Segoe UI", 11), command=sound_fx.play_click
+            font=("Segoe UI", 10), command=sound_fx.play_click
         ).pack(anchor="w", padx=18, pady=6)
 
         self.var_wide = ctk.BooleanVar(value=False)
         ctk.CTkSwitch(
             right_card, text=t("opl_wide_chk"), variable=self.var_wide,
-            font=("Segoe UI", 11, "bold"), text_color=cfg.get_color("highlight"),
+            font=("Segoe UI", 10, "bold"), text_color=cfg.get_color("highlight"),
             progress_color=cfg.get_color("accent"), command=sound_fx.play_click
         ).pack(anchor="w", padx=18, pady=8)
 
@@ -857,9 +859,6 @@ class OplConfigPage(ctk.CTkFrame):
             messagebox.showerror(t("error"), str(e))
 
 
-# ==============================================================================
-# PÁGINA 3: ART SCRAPER 2.0 - KIT COMPLETO COM PRÉVIA VISUAL
-# ==============================================================================
 class ArtScraperV2Page(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
@@ -870,11 +869,10 @@ class ArtScraperV2Page(ctk.CTkFrame):
         self.grid_columnconfigure(1, weight=6)
         self.grid_rowconfigure(1, weight=1)
 
-        PageHeader(self, t("art_title"), t("art_desc"), badge_text="FULL KIT 2.0").grid(
+        PageHeader(self, t("art_title"), t("art_desc")).grid(
             row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14)
         )
 
-        # Painel Esquerdo: Unidade, Checkboxes de Artes, Progresso e Log
         left = ctk.CTkFrame(
             self, fg_color=cfg.get_color("card_base"),
             corner_radius=cfg.get_radius("card"),
@@ -1068,25 +1066,40 @@ class ArtScraperV2Page(ctk.CTkFrame):
         ArtScraperV2Worker.download_full_kit(
             root, ids, selected_slots, overwrite=False,
             cb_prog=lambda v: self.app.after(0, lambda: self.prog.set(v)),
-            cb_log=lambda m: self.app.after(0, lambda: [self.log_box.insert("end", m + "\n"), self.log_box.see("end")]),
-            cb_item_done=lambda gid: self.app.after(0, lambda g=gid: [self.cmb_prev_id.set(g), self.render_preview()]),
-            cb_done=lambda s: self.app.after(0, lambda: [
-                self.btn_dl.configure(state="normal"),
-                self.render_preview(),
-                sound_fx.play_success(),
-                messagebox.showinfo(t("success"), t("art_done"))
-            ]),
-            cb_err=lambda e: self.app.after(0, lambda: [
-                self.btn_dl.configure(state="normal"),
-                sound_fx.play_error(),
-                messagebox.showerror(t("error"), e)
-            ])
+            cb_log=self._append_art_log,
+            cb_item_done=self._on_art_item_done,
+            cb_done=self._on_art_all_done,
+            cb_err=self._on_art_err
         )
 
+    def _append_art_log(self, msg):
+        def _ui():
+            self.log_box.insert("end", msg + "\n")
+            self.log_box.see("end")
+        self.app.after(0, _ui)
 
-# ==============================================================================
-# PÁGINA 4: GERENCIADOR & CONVERSOR DE MEMORY CARD (PCSX2 .ps2 ⇄ OPL VMC .bin)
-# ==============================================================================
+    def _on_art_item_done(self, gid):
+        def _ui():
+            self.cmb_prev_id.set(gid)
+            self.render_preview()
+        self.app.after(0, _ui)
+
+    def _on_art_all_done(self, _s):
+        def _ui():
+            self.btn_dl.configure(state="normal")
+            self.render_preview()
+            sound_fx.play_success()
+            messagebox.showinfo(t("success"), t("art_done"))
+        self.app.after(0, _ui)
+
+    def _on_art_err(self, err):
+        def _ui():
+            self.btn_dl.configure(state="normal")
+            sound_fx.play_error()
+            messagebox.showerror(t("error"), err)
+        self.app.after(0, _ui)
+
+
 class MemoryCardPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
@@ -1098,7 +1111,7 @@ class MemoryCardPage(ctk.CTkFrame):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(2, weight=1)
 
-        PageHeader(self, t("tab_mc"), t("mc_sub"), badge_text=".PS2 ⇄ .BIN + .PSU").grid(
+        PageHeader(self, t("tab_mc"), t("mc_sub")).grid(
             row=0, column=0, sticky="ew", pady=(0, 12)
         )
 
@@ -1427,17 +1440,24 @@ class MemoryCardPage(ctk.CTkFrame):
             return
         want_ecc = ".ps2" in self.var_conv_mode.get()
         self.prog_mc.set(0)
+
+        def _conv_done(p):
+            def _ui():
+                sound_fx.play_success()
+                messagebox.showinfo(t("success"), f"{t('iso_succ')}\n{p}")
+            self.app.after(0, _ui)
+
+        def _conv_err(e):
+            def _ui():
+                sound_fx.play_error()
+                messagebox.showerror(t("error"), e)
+            self.app.after(0, _ui)
+
         MemoryCardManager.convert_card(
             src, dst, want_ecc,
             cb_prog=lambda v: self.app.after(0, lambda: self.prog_mc.set(v)),
-            cb_done=lambda p: self.app.after(0, lambda: [
-                sound_fx.play_success(),
-                messagebox.showinfo(t("success"), f"{t('iso_succ')}\n{p}")
-            ]),
-            cb_err=lambda e: self.app.after(0, lambda: [
-                sound_fx.play_error(),
-                messagebox.showerror(t("error"), e)
-            ])
+            cb_done=_conv_done,
+            cb_err=_conv_err
         )
 
     def create_new_card(self):
@@ -1445,7 +1465,7 @@ class MemoryCardPage(ctk.CTkFrame):
         with_ecc = ".ps2" in self.var_new_type.get()
         sz_mb = int(self.var_new_sz.get().split(" ")[0])
         if with_ecc and sz_mb != 8:
-            sz_mb = 8  # PCSX2 exige 8 MB padrão para compatibilidade plena com a BIOS Sony
+            sz_mb = 8
         ext = ".ps2" if with_ecc else ".bin"
         out = filedialog.asksaveasfilename(
             initialfile=f"OPL_VMC_{sz_mb}MB{ext}" if not with_ecc else f"Mcd001{ext}",
@@ -1465,16 +1485,13 @@ class MemoryCardPage(ctk.CTkFrame):
                 messagebox.showerror(t("error"), str(e))
 
 
-# ==============================================================================
-# PÁGINA 5: PS1 POPSTARTER (.BIN/.CUE ➔ .VCD DIRETO NA PASTA DOWNLOADS)
-# ==============================================================================
 class PopStarterPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
         self.app = app
         self.grid_columnconfigure(0, weight=1)
 
-        PageHeader(self, t("tab_pops"), t("pops_sub"), badge_text="PS1 ➔ .VCD").grid(
+        PageHeader(self, t("tab_pops"), t("pops_sub")).grid(
             row=0, column=0, sticky="ew", pady=(0, 15)
         )
 
@@ -1496,7 +1513,7 @@ class PopStarterPage(ctk.CTkFrame):
         ).pack(side="left")
 
         self.lbl_cue_info = ctk.CTkLabel(
-            card, text="—", font=("Consolas", 11, "bold"),
+            card, text="—", font=("Consolas", 11),
             text_color=cfg.get_color("highlight")
         )
         self.lbl_cue_info.pack(anchor="w", padx=22, pady=(6, 10))
@@ -1514,18 +1531,18 @@ class PopStarterPage(ctk.CTkFrame):
         dl_bar.pack(fill="x", padx=22, pady=(0, 18))
         self.dl_dir = PopStarterConverter.get_user_downloads_dir()
         ctk.CTkLabel(
-            dl_bar, text=f"📁  {self.dl_dir}", font=("Consolas", 11, "bold"),
-            text_color=cfg.get_color("success")
+            dl_bar, text=self.dl_dir, font=("Consolas", 11),
+            text_color=cfg.get_color("text_main")
         ).pack(side="left", padx=14, pady=8)
         ctk.CTkButton(
             dl_bar, text=t("btn_open_folder"), width=120, height=28, font=("Segoe UI", 10, "bold"),
             fg_color=cfg.get_color("chip_bg"), hover_color=cfg.get_hover("card_hover", "chip_bg"),
             corner_radius=cfg.get_radius("button"),
-            command=lambda: [sound_fx.play_click(), os.startfile(PopStarterConverter.get_user_downloads_dir())]
+            command=self._open_downloads_dir
         ).pack(side="right", padx=10, pady=6)
 
         self.btn_conv = ctk.CTkButton(
-            card, text=t("pops_btn"), height=44, font=("Segoe UI", 13, "bold"),
+            card, text=t("pops_btn"), height=40, font=("Segoe UI Semibold", 12),
             fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
             corner_radius=cfg.get_radius("button"), command=self.start_vcd_convert
         )
@@ -1534,6 +1551,10 @@ class PopStarterPage(ctk.CTkFrame):
         self.prog = ctk.CTkProgressBar(card, progress_color=cfg.get_color("highlight"))
         self.prog.pack(fill="x", padx=22, pady=(0, 22))
         self.prog.set(0)
+
+    def _open_downloads_dir(self):
+        sound_fx.play_click()
+        os.startfile(PopStarterConverter.get_user_downloads_dir())
 
     def browse_ps1(self):
         sound_fx.play_click()
@@ -1548,10 +1569,10 @@ class PopStarterPage(ctk.CTkFrame):
                 files_ent, tracks, total_secs = PopStarterConverter.parse_cue_or_bin(fp)
                 est_sz = format_size(0x100000 + total_secs * 2352)
                 self.lbl_cue_info.configure(
-                    text=f"✔ {len(tracks)} Track(s) • {len(files_ent)} BIN file(s) • {total_secs:,} sectors (~{est_sz})"
+                    text=f"{len(tracks)} track(s) • {len(files_ent)} file(s) • {total_secs:,} sectors (~{est_sz})"
                 )
             except Exception as e:
-                self.lbl_cue_info.configure(text=f"⚠ {e}")
+                self.lbl_cue_info.configure(text=str(e))
 
     def start_vcd_convert(self):
         sound_fx.play_click()
@@ -1563,34 +1584,37 @@ class PopStarterPage(ctk.CTkFrame):
         self.btn_conv.configure(state="disabled")
         self.prog.set(0)
 
+        def _done(out_vcd):
+            def _ui():
+                self.btn_conv.configure(state="normal")
+                self.prog.set(1.0)
+                sound_fx.play_success()
+                NotificationPopup(self.app, t("pops_done"), "success")
+                messagebox.showinfo(t("success"), f"{t('pops_done')}\n\n{out_vcd}")
+            self.app.after(0, _ui)
+
+        def _err(e):
+            def _ui():
+                self.btn_conv.configure(state="normal")
+                sound_fx.play_error()
+                messagebox.showerror(t("error"), e)
+            self.app.after(0, _ui)
+
         PopStarterConverter.convert_to_downloads(
             src, self.ent_name.get().strip(),
             cb_prog=lambda v: self.app.after(0, lambda: self.prog.set(v)),
-            cb_done=lambda out_vcd: self.app.after(0, lambda: [
-                self.btn_conv.configure(state="normal"),
-                self.prog.set(1.0),
-                sound_fx.play_success(),
-                NotificationPopup(self.app, t("pops_done"), "success"),
-                messagebox.showinfo(t("success"), f"{t('pops_done')}\n\n{out_vcd}")
-            ]),
-            cb_err=lambda e: self.app.after(0, lambda: [
-                self.btn_conv.configure(state="normal"),
-                sound_fx.play_error(),
-                messagebox.showerror(t("error"), e)
-            ])
+            cb_done=_done,
+            cb_err=_err
         )
 
 
-# ==============================================================================
-# PÁGINA 6: PATCHER PERMANENTE WIDESCREEN 16:9, PAL ➔ NTSC, IPS & ESR
-# ==============================================================================
 class IsoPatcherV2Page(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
         self.app = app
         self.grid_columnconfigure(0, weight=1)
 
-        PageHeader(self, t("tab_patcher"), t("patch_sub"), badge_text="16:9 + NTSC 60Hz").grid(
+        PageHeader(self, t("tab_patcher"), t("patch_sub")).grid(
             row=0, column=0, sticky="ew", pady=(0, 14)
         )
 
@@ -1672,6 +1696,21 @@ class IsoPatcherV2Page(ctk.CTkFrame):
         sound_fx.play_click()
         self.btn_run.configure(state="disabled")
         self.prog.set(0)
+
+        def _done(rep):
+            def _ui():
+                self.btn_run.configure(state="normal")
+                sound_fx.play_success()
+                messagebox.showinfo(t("success"), f"{t('patch_success')}\n\n{rep}")
+            self.app.after(0, _ui)
+
+        def _err(e):
+            def _ui():
+                self.btn_run.configure(state="normal")
+                sound_fx.play_error()
+                messagebox.showerror(t("error"), e)
+            self.app.after(0, _ui)
+
         WidescreenNtscPatcher.patch_iso(
             self.ent_iso.get().strip(),
             self.ent_out.get().strip(),
@@ -1680,29 +1719,18 @@ class IsoPatcherV2Page(ctk.CTkFrame):
             self.var_ntsc.get(),
             self.var_reg.get(),
             cb_prog=lambda v: self.app.after(0, lambda: self.prog.set(v)),
-            cb_done=lambda rep: self.app.after(0, lambda: [
-                self.btn_run.configure(state="normal"),
-                sound_fx.play_success(),
-                messagebox.showinfo(t("success"), f"{t('patch_success')}\n\n{rep}")
-            ]),
-            cb_err=lambda e: self.app.after(0, lambda: [
-                self.btn_run.configure(state="normal"),
-                sound_fx.play_error(),
-                messagebox.showerror(t("error"), e)
-            ])
+            cb_done=_done,
+            cb_err=_err
         )
 
 
-# ==============================================================================
-# PÁGINA 7: ISO / ZSO STUDIO COMPLETO (EXTRACT, REPACK, ZSO FAST/ULTRA, BIN->ISO)
-# ==============================================================================
 class IsoStudioPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
         self.app = app
         self.grid_columnconfigure(0, weight=1)
 
-        PageHeader(self, t("tab_iso"), "", badge_text="ISO • ZSO • BIN").grid(
+        PageHeader(self, t("tab_iso"), "").grid(
             row=0, column=0, sticky="ew", pady=(0, 12)
         )
 
@@ -1810,17 +1838,21 @@ class IsoStudioPage(ctk.CTkFrame):
         self.prog.set(0)
 
         on_p = lambda v: self.app.after(0, lambda: self.prog.set(v))
-        on_ok = lambda _: self.app.after(0, lambda: [
-            self.btn_action.configure(state="normal"),
-            self.prog.set(1.0),
-            sound_fx.play_success(),
-            messagebox.showinfo(t("success"), t("iso_succ"))
-        ])
-        on_err = lambda e: self.app.after(0, lambda: [
-            self.btn_action.configure(state="normal"),
-            sound_fx.play_error(),
-            messagebox.showerror(t("error"), str(e))
-        ])
+
+        def on_ok(_res):
+            def _ui():
+                self.btn_action.configure(state="normal")
+                self.prog.set(1.0)
+                sound_fx.play_success()
+                messagebox.showinfo(t("success"), t("iso_succ"))
+            self.app.after(0, _ui)
+
+        def on_err(e):
+            def _ui():
+                self.btn_action.configure(state="normal")
+                sound_fx.play_error()
+                messagebox.showerror(t("error"), str(e))
+            self.app.after(0, _ui)
 
         if self.cur_mode_idx == 0:
             RealIsoTool.extract(s, d, on_p, on_ok, on_err)

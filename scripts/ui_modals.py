@@ -68,27 +68,31 @@ class SetupFrame(ctk.CTkFrame):
     def show_step_0(self):
         self.clear()
         ctk.CTkLabel(
-            self.content, text=f"PS2 MANAGER {APP_VERSION}",
-            font=("Segoe UI Black", 32), text_color=cfg.get_color("accent")
+            self.content, text=f"PS2 Manager {APP_VERSION}",
+            font=("Segoe UI Semibold", 26), text_color=cfg.get_color("text_main")
         ).pack(padx=50, pady=(35, 6))
         ctk.CTkLabel(
             self.content, text=t("setup_welcome"),
-            font=("Segoe UI", 15), text_color=cfg.get_color("text_muted")
-        ).pack(padx=50, pady=(0, 30))
+            font=("Segoe UI", 13), text_color=cfg.get_color("text_muted")
+        ).pack(padx=50, pady=(0, 28))
         ctk.CTkButton(
             self.content, text=t("setup_continue"),
-            font=("Segoe UI", 13, "bold"), height=44, width=240,
+            font=("Segoe UI Semibold", 12), height=38, width=220,
             fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
             corner_radius=cfg.get_radius("button"),
-            command=lambda: [sound_fx.play_click(), self.show_step_1()]
+            command=self._go_step_1
         ).pack(padx=50, pady=(0, 35))
+
+    def _go_step_1(self):
+        sound_fx.play_click()
+        self.show_step_1()
 
     def show_step_1(self):
         self.clear()
         ctk.CTkLabel(
             self.content, text=t("setup_lang"),
-            font=("Segoe UI Black", 18), text_color=cfg.get_color("text_main")
-        ).pack(padx=50, pady=(28, 18))
+            font=("Segoe UI Semibold", 16), text_color=cfg.get_color("text_main")
+        ).pack(padx=50, pady=(26, 16))
 
         def set_lang(l):
             sound_fx.play_click()
@@ -107,46 +111,51 @@ class SetupFrame(ctk.CTkFrame):
         ]
         for label, code in langs:
             ctk.CTkButton(
-                self.content, text=label, height=38, width=300,
+                self.content, text=label, height=36, width=280,
                 corner_radius=r, fg_color=cfg.get_color("bg_main"),
                 text_color=cfg.get_color("text_main"),
+                border_width=cfg.get_border_width(), border_color=cfg.get_color("border"),
                 hover_color=cfg.get_hover("accent", "bg_main"),
                 command=lambda c=code: set_lang(c)
-            ).pack(padx=45, pady=4)
-        ctk.CTkFrame(self.content, height=20, fg_color="transparent").pack()
+            ).pack(padx=45, pady=3)
+        ctk.CTkFrame(self.content, height=18, fg_color="transparent").pack()
 
     def show_step_2(self):
         self.clear()
         ctk.CTkLabel(
             self.content, text=t("setup_model"),
-            font=("Segoe UI Black", 17), text_color=cfg.get_color("text_main")
-        ).pack(padx=50, pady=(28, 10))
+            font=("Segoe UI Semibold", 15), text_color=cfg.get_color("text_main")
+        ).pack(padx=50, pady=(26, 8))
         models = ["SCPH-10000", "SCPH-3000x", "SCPH-5000x", "SCPH-7000x", "SCPH-9000x", "PSX DESR"]
         self.cmb_model = ctk.CTkComboBox(
-            self.content, values=models, font=("Segoe UI", 13),
-            height=38, width=260, corner_radius=cfg.get_radius("entry")
+            self.content, values=models, font=("Segoe UI", 12),
+            height=34, width=250, corner_radius=cfg.get_radius("entry")
         )
         self.cmb_model.set("SCPH-9000x")
-        self.cmb_model.pack(pady=6)
+        self.cmb_model.pack(pady=4)
 
         ctk.CTkLabel(
             self.content, text=t("setup_type"),
-            font=("Segoe UI Black", 17), text_color=cfg.get_color("text_main")
-        ).pack(padx=50, pady=(16, 10))
+            font=("Segoe UI Semibold", 15), text_color=cfg.get_color("text_main")
+        ).pack(padx=50, pady=(14, 8))
         self.cmb_type = ctk.CTkComboBox(
-            self.content, values=["SLIM", "FAT"], font=("Segoe UI", 13),
-            height=38, width=260, corner_radius=cfg.get_radius("entry")
+            self.content, values=["SLIM", "FAT"], font=("Segoe UI", 12),
+            height=34, width=250, corner_radius=cfg.get_radius("entry")
         )
         self.cmb_type.set("SLIM")
-        self.cmb_type.pack(pady=6)
+        self.cmb_type.pack(pady=4)
 
         ctk.CTkButton(
             self.content, text=t("setup_continue"),
-            font=("Segoe UI", 13, "bold"), height=42, width=240,
+            font=("Segoe UI Semibold", 12), height=38, width=220,
             fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
             corner_radius=cfg.get_radius("button"),
-            command=lambda: [sound_fx.play_click(), self.show_step_3()]
-        ).pack(padx=50, pady=(24, 30))
+            command=self._go_step_3
+        ).pack(padx=50, pady=(22, 28))
+
+    def _go_step_3(self):
+        sound_fx.play_click()
+        self.show_step_3()
 
     def show_step_3(self):
         cfg.data["ps2_model"] = self.cmb_model.get()
@@ -156,21 +165,20 @@ class SetupFrame(ctk.CTkFrame):
         self.clear()
         ctk.CTkLabel(
             self.content, text=t("setup_finish"),
-            font=("Segoe UI Black", 19), text_color=cfg.get_color("highlight")
-        ).pack(padx=50, pady=(35, 15))
+            font=("Segoe UI Semibold", 16), text_color=cfg.get_color("text_main")
+        ).pack(padx=50, pady=(32, 14))
         ctk.CTkButton(
-            self.content, text="START PS2 MANAGER",
-            font=("Segoe UI", 14, "bold"), height=46, width=250,
+            self.content, text="Open PS2 Manager",
+            font=("Segoe UI Semibold", 13), height=40, width=230,
             fg_color=cfg.get_color("success"), corner_radius=cfg.get_radius("button"),
             command=self.finish
-        ).pack(padx=50, pady=(10, 35))
+        ).pack(padx=50, pady=(8, 32))
 
     def finish(self):
         sound_fx.play_success()
         self.destroy()
         self.app.setup_frame = None
         self.app.build_main_ui()
-        # Aguarda alguns segundos apos concluir a introducao para exibir qualquer aviso remoto
         if hasattr(self.app, "check_remote_news"):
             self.app.after(3500, self.app.check_remote_news)
 
@@ -192,7 +200,6 @@ class _BITMAPINFOHEADER(ctypes.Structure):
 
 
 def _capture_dimmed_client_image(app_win, brightness=0.36):
-    """Captura a area interna atual do PS2Manager e escurece suavemente para criar o fundo meio preto."""
     if not _PIL_MODAL_OK or cfg.is_potato() or sys.platform != "win32":
         return None
     u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -328,7 +335,6 @@ def _hex_rgba(hex_col: str, alpha: int = 255) -> tuple:
 
 
 def _wrap_styled_paragraphs(draw, paragraphs: list, max_w: float) -> list:
-    """Quebra paragrafos com suporte a multiplos estilos/cores na mesma linha (ex: versao em verde)."""
     lines_out = []
     for runs in paragraphs:
         tokens = []
@@ -397,7 +403,6 @@ def _draw_centered_label(draw, cx: float, cy: float, text: str, font_obj, fill_r
 
 
 def _render_unified_modal_frames(base_img, w: int, h: int, paragraphs_spec: list, upd_label: str = None):
-    """Renderiza fundo fosco + janela cinza 2x anti-aliased + tipografia ClearType + botoes interativos num unico frame."""
     if not _PIL_MODAL_OK or w < 120 or h < 120:
         return None
 
@@ -453,7 +458,6 @@ def _render_unified_modal_frames(base_img, w: int, h: int, paragraphs_spec: list
     else:
         scene = _PILImage.new("RGBA", (w, h), (9, 11, 16, 255))
 
-    # Sombra ambiente profunda e suave sob a janela cinza
     if not cfg.is_potato():
         fx_pad = 48
         sh_layer = _PILImage.new("RGBA", (card_w + fx_pad * 2, card_h + fx_pad * 2), (0, 0, 0, 0))
@@ -465,7 +469,6 @@ def _render_unified_modal_frames(base_img, w: int, h: int, paragraphs_spec: list
         sh_layer = sh_layer.filter(_PILFilter.GaussianBlur(radius=20))
         scene.alpha_composite(sh_layer, (x0 - fx_pad, y0 - fx_pad))
 
-    # Geometria dos botoes na barra inferior
     btn_h = int(round(38 * scale))
     btn_r = int(round(10 * scale))
     btn_y0 = y0 + card_h - footer_h + (footer_h - btn_h) // 2
@@ -485,7 +488,6 @@ def _render_unified_modal_frames(base_img, w: int, h: int, paragraphs_spec: list
         ok_rect = (cx - ok_w // 2, btn_y0, cx + ok_w - ok_w // 2, btn_y1)
         upd_rect = None
 
-    # Card cinza moderno em 2x supersampling (gradiente vertical sutil #2C313D -> #222630 + dock #191C23)
     cw2, ch2, fh2 = card_w * ss, card_h * ss, footer_h * ss
     rad2 = int(round(16 * scale * ss))
 
@@ -509,13 +511,11 @@ def _render_unified_modal_frames(base_img, w: int, h: int, paragraphs_spec: list
     card_base_hi.paste(card_fill, (0, 0), mask)
     cd = _PILDraw.Draw(card_base_hi)
 
-    # Linha divisoria do rodape + borda fina cinza-metalica + reflexo interno superior
     cd.line((2 * ss, ch2 - fh2, cw2 - 2 * ss, ch2 - fh2), fill=(54, 60, 74, 255), width=ss)
     cd.rounded_rectangle((0, 0, cw2 - 1, ch2 - 1), radius=rad2, outline=(74, 82, 100, 255), width=ss)
     if ss > 1:
         cd.rounded_rectangle((ss, ss, cw2 - 1 - ss, ch2 - 1 - ss), radius=max(2, rad2 - ss), outline=(255, 255, 255, 22), width=1)
 
-    # Renderiza cada linha de texto centralizada com precisao sub-pixel
     cur_ty2 = float(pad_top * ss)
     step_ty2 = float(line_h * ss)
     for line_tokens in wrapped:
@@ -527,7 +527,6 @@ def _render_unified_modal_frames(base_img, w: int, h: int, paragraphs_spec: list
                 tx2 += tok_w2
         cur_ty2 += step_ty2
 
-    # Gera os frames (normal + hover nos botoes) sem recomputar fundo/texto
     states = ["none", "ok"] + (["update"] if upd_rect else [])
     frames = {}
     resample_mode = _RESAMPLE_BILINEAR if ss == 1 else _RESAMPLE_LANCZOS
@@ -536,7 +535,6 @@ def _render_unified_modal_frames(base_img, w: int, h: int, paragraphs_spec: list
         c_hi = card_base_hi.copy()
         bd = _PILDraw.Draw(c_hi)
 
-        # Botao OK
         ox0, oy0, ox1, oy1 = (
             (ok_rect[0] - x0) * ss, (ok_rect[1] - y0) * ss,
             (ok_rect[2] - x0) * ss, (ok_rect[3] - y0) * ss
@@ -546,7 +544,6 @@ def _render_unified_modal_frames(base_img, w: int, h: int, paragraphs_spec: list
         bd.rounded_rectangle((ox0, oy0, ox1, oy1), radius=btn_r * ss, fill=ok_fill, outline=ok_bord, width=ss)
         _draw_centered_label(bd, (ox0 + ox1) / 2.0, (oy0 + oy1) / 2.0, "OK", fnt_btn, (255, 255, 255, 255))
 
-        # Botao Fazer Update / Update (somente no comando /Update)
         if upd_rect:
             ux0, uy0, ux1, uy1 = (
                 (upd_rect[0] - x0) * ss, (upd_rect[1] - y0) * ss,
@@ -571,8 +568,8 @@ def _render_unified_modal_frames(base_img, w: int, h: int, paragraphs_spec: list
 
 
 class RemoteNoticeClient:
-    """Cliente em tempo real com trava monotonica anti-repeticao para avisos do PS2Manager."""
     _FEED_ID = "6c47a70795044230ec17716c77757e3d"
+    _FIREBASE_NEWS_URL = "https://ps2manager-dev-default-rtdb.firebaseio.com/news.json"
     RELEASES_URL = "https://github.com/jujubs4002/PS2Manager/releases"
     _session = None
     _watcher_started = False
@@ -598,7 +595,6 @@ class RemoteNoticeClient:
 
     @classmethod
     def mark_seen(cls, news_id: int):
-        """Grava o ID de forma monotonica imediata (nunca regride mesmo se o CDN alternar revisoes)."""
         if news_id <= 0:
             return
         with cls._lock:
@@ -637,7 +633,6 @@ class RemoteNoticeClient:
 
         with cls._lock:
             last_seen, seen_set = cls._seen_state()
-            # Trava <= impede que nos de CDN atrasados reenviem mensagens antigas em loop!
             if news_id <= last_seen or news_id in seen_set:
                 return None
 
@@ -677,11 +672,20 @@ class RemoteNoticeClient:
         ts_ms = int(time.time() * 1000)
         raw_url = f"https://gist.githubusercontent.com/jujubs4002/{cls._FEED_ID}/raw/News.json?_={ts_ms}"
         api_url = f"https://api.github.com/gists/{cls._FEED_ID}?_={ts_ms}"
+        fb_url = f"{cls._FIREBASE_NEWS_URL}?_={ts_ms}"
         base_headers = {
             "User-Agent": f"PS2Manager/{APP_VERSION}",
             "Cache-Control": "no-cache, no-store, max-age=0",
             "Pragma": "no-cache"
         }
+
+        fb_notice = None
+        try:
+            fb_raw = cls._http_get_text(fb_url, base_headers, timeout=4)
+            if fb_raw and fb_raw.strip() not in ("", "null"):
+                fb_notice = cls.parse_payload(fb_raw)
+        except Exception:
+            fb_notice = None
 
         content = None
         try:
@@ -703,7 +707,10 @@ class RemoteNoticeClient:
             except Exception:
                 content = None
 
-        return cls.parse_payload(content)
+        gist_notice = cls.parse_payload(content)
+        if fb_notice and gist_notice:
+            return fb_notice if int(fb_notice.get("id", 0)) >= int(gist_notice.get("id", 0)) else gist_notice
+        return fb_notice or gist_notice
 
     @classmethod
     def _claim_dispatch(cls, notice: dict) -> bool:
@@ -728,7 +735,6 @@ class RemoteNoticeClient:
 
     @classmethod
     def start_live_watcher(cls, app_ref, cb_found):
-        """Monitora apenas avisos ineditos (id > last_news_id) enquanto o PS2Manager estiver aberto."""
         if cls._watcher_started:
             return
         cls._watcher_started = True
@@ -753,7 +759,6 @@ class RemoteNoticeClient:
 
 
 class NewsOverlayModal(tk.Frame):
-    """Janela interna unificada em Canvas 2x anti-aliased (mesma tarefa do PS2Manager, zero desalinhamento de DPI)."""
     COLOR_MAP = {
         "new": "#FFFFFF",
         "warn": "#FACC15",
@@ -761,6 +766,11 @@ class NewsOverlayModal(tk.Frame):
     }
 
     def __init__(self, app, notice: dict, base_dim_pil=None):
+        try:
+            from scripts.iso_browser import IsoDownloadBrowserPage
+            IsoDownloadBrowserPage.set_all_modal_hidden(True)
+        except Exception:
+            pass
         self._base_dim_pil = base_dim_pil if base_dim_pil is not None else _capture_dimmed_client_image(app, brightness=0.25)
         super().__init__(app, bg="#090B10", bd=0, highlightthickness=0)
         self.app = app
@@ -768,7 +778,6 @@ class NewsOverlayModal(tk.Frame):
         self.news_id = int(notice.get("id", 0) or 0)
         self.kind = str(notice.get("k", "new")).lower()
 
-        # Marca como visto imediatamente ao exibir: nunca repete em loop nem ao reabrir!
         if self.news_id > 0:
             RemoteNoticeClient.mark_seen(self.news_id)
 
@@ -900,6 +909,11 @@ class NewsOverlayModal(tk.Frame):
         if getattr(self.app, "_news_overlay", None) is self:
             self.app._news_overlay = None
         self.destroy()
+        try:
+            from scripts.iso_browser import IsoDownloadBrowserPage
+            IsoDownloadBrowserPage.set_all_modal_hidden(False)
+        except Exception:
+            pass
 
     def _on_update(self):
         sound_fx.play_click()
@@ -918,6 +932,147 @@ class NewsOverlayModal(tk.Frame):
         sys.exit(0)
 
 
+class TelemetryConfirmModal(ctk.CTkToplevel):
+    """
+    Confirmation pop-up shown when the user tries to disable the main telemetry setting
+    or the minimal telemetry sub-option.
+    """
+
+    def __init__(self, master, on_enable_minimal, on_keep, on_disable_all):
+        super().__init__(master)
+        self._on_enable_minimal = on_enable_minimal
+        self._on_keep = on_keep
+        self._on_disable_all = on_disable_all
+        self._resolved = False
+
+        self.title(t("priv_modal_title"))
+        self.geometry("610x410")
+        self.configure(fg_color=cfg.get_color("bg_main"))
+        self.resizable(False, False)
+        self.attributes("-topmost", True)
+        self.transient(master)
+        self.grab_set()
+        apply_window_icon(self)
+        self.after(60, lambda: apply_window_icon(self))
+        self.protocol("WM_DELETE_WINDOW", self._choose_keep)
+
+        try:
+            self.update_idletasks()
+            mx = master.winfo_rootx() + (master.winfo_width() - 610) // 2
+            my = master.winfo_rooty() + (master.winfo_height() - 410) // 2
+            self.geometry(f"610x410+{max(0, mx)}+{max(0, my)}")
+        except Exception:
+            pass
+
+        card = ctk.CTkFrame(
+            self, fg_color=cfg.get_color("card_base"),
+            corner_radius=cfg.get_radius("card"),
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
+        )
+        card.pack(fill="both", expand=True, padx=18, pady=18)
+
+        ctk.CTkLabel(
+            card, text=t("priv_modal_title"),
+            font=("Segoe UI Semibold", 17), text_color=cfg.get_color("highlight"),
+            anchor="w"
+        ).pack(fill="x", padx=22, pady=(18, 8))
+
+        ctk.CTkLabel(
+            card, text=t("priv_modal_body"),
+            font=("Segoe UI", 12), text_color=cfg.get_color("text_main"),
+            wraplength=530, justify="left", anchor="w"
+        ).pack(fill="x", padx=22, pady=(0, 14))
+
+        sub_box = ctk.CTkFrame(
+            card, fg_color=cfg.get_color("bg_main"),
+            corner_radius=cfg.get_radius("chip"),
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
+        )
+        sub_box.pack(fill="x", padx=22, pady=(0, 16))
+
+        self.sub_var = ctk.BooleanVar(value=False)
+        sw_sub = ctk.CTkSwitch(
+            sub_box, text=t("set_priv_sub"),
+            font=("Segoe UI Semibold", 11),
+            text_color=cfg.get_color("text_main"),
+            progress_color=cfg.get_color("accent"),
+            variable=self.sub_var,
+            command=self._on_sub_toggle
+        )
+        try:
+            sw_sub._text_label.configure(wraplength=455, justify="left")
+        except Exception:
+            pass
+        sw_sub.pack(anchor="w", fill="x", padx=14, pady=12)
+
+        btn_row = ctk.CTkFrame(card, fg_color="transparent")
+        btn_row.pack(fill="x", padx=22, pady=(4, 18))
+        btn_row.grid_columnconfigure(0, weight=2)
+        btn_row.grid_columnconfigure(1, weight=3)
+
+        ctk.CTkButton(
+            btn_row, text=t("priv_btn_keep"), height=38,
+            font=("Segoe UI Semibold", 11),
+            fg_color=cfg.get_color("accent"),
+            hover_color=cfg.get_hover("accent_hover", "accent"),
+            text_color="#FFFFFF",
+            corner_radius=cfg.get_radius("button"),
+            command=self._choose_keep
+        ).grid(row=0, column=0, sticky="ew", padx=(0, 6))
+
+        ctk.CTkButton(
+            btn_row, text=t("priv_btn_disable_all"), height=38,
+            font=("Segoe UI Semibold", 11),
+            fg_color=cfg.get_color("danger"),
+            hover_color="#B91C1C",
+            text_color="#FFFFFF",
+            corner_radius=cfg.get_radius("button"),
+            command=self._choose_disable_all
+        ).grid(row=0, column=1, sticky="ew", padx=(6, 0))
+
+        sound_fx.play_warning()
+
+    def _on_sub_toggle(self):
+        if self._resolved:
+            return
+        if self.sub_var.get():
+            self._resolved = True
+            sound_fx.play_success()
+            try:
+                self.grab_release()
+                self.destroy()
+            except Exception:
+                pass
+            if callable(self._on_enable_minimal):
+                self._on_enable_minimal()
+
+    def _choose_keep(self):
+        if self._resolved:
+            return
+        self._resolved = True
+        sound_fx.play_click()
+        try:
+            self.grab_release()
+            self.destroy()
+        except Exception:
+            pass
+        if callable(self._on_keep):
+            self._on_keep()
+
+    def _choose_disable_all(self):
+        if self._resolved:
+            return
+        self._resolved = True
+        sound_fx.play_click()
+        try:
+            self.grab_release()
+            self.destroy()
+        except Exception:
+            pass
+        if callable(self._on_disable_all):
+            self._on_disable_all()
+
+
 class VersionRollbackModal(ctk.CTkToplevel):
     def __init__(self, master):
         super().__init__(master)
@@ -929,8 +1084,8 @@ class VersionRollbackModal(ctk.CTkToplevel):
         self.after(80, lambda: apply_window_icon(self))
 
         ctk.CTkLabel(
-            self, text=t("ver_btn"), font=("Segoe UI Black", 16),
-            text_color=cfg.get_color("accent")
+            self, text=t("ver_btn"), font=("Segoe UI Semibold", 16),
+            text_color=cfg.get_color("text_main")
         ).pack(pady=(20, 6))
         self.sf = ctk.CTkScrollableFrame(
             self, fg_color=cfg.get_color("card_base"),
@@ -960,7 +1115,6 @@ class VersionRollbackModal(ctk.CTkToplevel):
 
 
 class ChangelogTimelineModal(ctk.CTkToplevel):
-    """Linha do tempo interativa completa de v1.00 até v1.08 + Roadmap futuro nos 6 idiomas."""
     RELEASES = [
         {
             "ver": "v1.00", "date": "06/09/2026",
@@ -1059,27 +1213,46 @@ class ChangelogTimelineModal(ctk.CTkToplevel):
             ]
         },
         {
-            "ver": "v1.08", "date": "07/11/2026",
+            "ver": "v1.08.1", "date": "21/11/2026",
             "title": ["Defrag, OPL CFG, Memory Card & VCD", "Defrag USB, Modos OPL, Memory Card & VCD", "Defrag USB, Modos OPL, Cartão & VCD", "Defrag USB, Modos OPL, Memory Card y VCD", "Дефраг USB, OPL CFG, Карты памяти и VCD", "USB最適化・OPL設定・メモリーカード・VCD"],
             "desc": [
-                "USB Fragmentation Checker & Optimizer, OPL Modes/GSM/16:9 CFG Editor, PS1 BIN/CUE ➔ .VCD, Permanent 16:9 & PAL➔NTSC Patcher, Art Scraper 2.0, PS2 Memory Card Manager (.ps2 ⇄ .bin / .psu), Potato Mode & UI 2.0!",
-                "Verificador/Otimizador de Fragmentação USB (Anti-Tela Preta), Editor CFG de Modos OPL + GSM + 16:9, PS1 BIN/CUE ➔ .VCD, Patcher Permanente 16:9 & PAL➔NTSC, Art Scraper 2.0 com prévia, Memory Card Manager (.ps2 ⇄ .bin / .psu), Modo Batata turbinado e nova UI!",
-                "Verificador/Otimizador de Fragmentação USB (Anti-Ecrã Preto), Editor CFG de Modos OPL + GSM + 16:9, PS1 BIN/CUE ➔ .VCD, Patcher Permanente 16:9 & PAL➔NTSC, Art Scraper 2.0, Gestor de Memory Card (.ps2 ⇄ .bin / .psu), Modo Batata e nova UI!",
-                "Optimizador de Fragmentación USB, Editor OPL CFG + GSM + 16:9, PS1 BIN/CUE ➔ .VCD, Parche 16:9 y PAL➔NTSC, Art Scraper 2.0, Gestor de Memory Card (.ps2 ⇄ .bin / .psu) y Modo Patata!",
-                "Оптимизатор фрагментации USB, редактор OPL CFG/GSM/16:9, PS1 BIN/CUE ➔ .VCD, патчер 16:9 и PAL➔NTSC, Art Scraper 2.0, менеджер карт памяти (.ps2 ⇄ .bin / .psu) и Режим Картошки!",
-                "USB断片化チェッカー＆最適化、OPL互換/GSM/16:9エディタ、PS1 .VCD変換、恒久16:9＆PAL➔NTSCパッチ、Art Scraper 2.0、メモリーカード管理(.ps2⇄.bin/.psu)、ポテトモード搭載！"
+                "USB Fragmentation Checker & Optimizer, OPL Modes/GSM/16:9 CFG Editor, PS1 BIN/CUE ➔ .VCD, Permanent 16:9 & PAL➔NTSC Patcher, Art Scraper 2.0, PS2 Memory Card Manager (.ps2 ⇄ .bin / .psu), Potato Mode & Desktop UI.",
+                "Verificador/Otimizador de Fragmentação USB (Anti-Tela Preta), Editor CFG de Modos OPL + GSM + 16:9, PS1 BIN/CUE ➔ .VCD, Patcher Permanente 16:9 & PAL➔NTSC, Art Scraper 2.0 com prévia, Memory Card Manager (.ps2 ⇄ .bin / .psu), Modo Batata e UI Desktop.",
+                "Verificador/Otimizador de Fragmentação USB (Anti-Ecrã Preto), Editor CFG de Modos OPL + GSM + 16:9, PS1 BIN/CUE ➔ .VCD, Patcher Permanente 16:9 & PAL➔NTSC, Art Scraper 2.0, Gestor de Memory Card (.ps2 ⇄ .bin / .psu), Modo Batata e UI Desktop.",
+                "Optimizador de Fragmentación USB, Editor OPL CFG + GSM + 16:9, PS1 BIN/CUE ➔ .VCD, Parche 16:9 y PAL➔NTSC, Art Scraper 2.0, Gestor de Memory Card (.ps2 ⇄ .bin / .psu) y Modo Patata.",
+                "Оптимизатор фрагментации USB, редактор OPL CFG/GSM/16:9, PS1 BIN/CUE ➔ .VCD, патчер 16:9 и PAL➔NTSC, Art Scraper 2.0, менеджер карт памяти (.ps2 ⇄ .bin / .psu) и Режим Картошки.",
+                "USB断片化チェッカー＆最適化、OPL互換/GSM/16:9エディタ、PS1 .VCD変換、恒久16:9＆PAL➔NTSCパッチ、Art Scraper 2.0、メモリーカード管理(.ps2⇄.bin/.psu)、ポテトモード。"
             ]
         },
         {
-            "ver": "v1.09+", "date": "Future",
+            "ver": "v1.9", "date": "26/11/2026",
+            "title": [
+                "ISO Browser & Telemetry Controls",
+                "Baixar ISOs (Navegador) & Telemetria",
+                "Descarregar ISOs & Telemetria",
+                "Navegador de ISOs y Telemetría",
+                "Загрузка ISO и Телеметрия",
+                "ISOブラウザ＆利用統計管理"
+            ],
+            "desc": [
+                "Integrated RomsFun PS2 ISO mini-browser (with Back, Forward, Reload, Home & domain lock), granular usage telemetry & privacy controls, and live Firebase notice sync.",
+                "Mini navegador integrado para baixar jogos ISO de PS2 no romsfun.com (com Voltar, Avançar, Recarregar, Home e trava de domínio), controles de privacidade/telemetria e avisos ao vivo via Firebase.",
+                "Mini navegador integrado para jogos ISO de PS2 em romsfun.com, controlos de privacidade/telemetria e avisos ao vivo via Firebase.",
+                "Mini navegador integrado para descargar ISOs de PS2 desde romsfun.com, controles de privacidad/telemetría y avisos en vivo con Firebase.",
+                "Встроенный мини-браузер romsfun.com для скачивания PS2 ISO, гибкие настройки телеметрии и мгновенные уведомления через Firebase.",
+                "romsfun.com専用PS2 ISOミニブラウザ、プライバシー/テレメトリ設定、Firebaseリアルタイム通知を搭載。"
+            ]
+        },
+        {
+            "ver": "v2.0+", "date": "Future",
             "title": ["Future Update", "Próxima Atualização", "Próxima Atualização", "Futura Actualización", "Будущее обновление", "将来のアップデート"],
             "desc": [
-                "No future updates currently planned. Enjoy all features of PS2Manager v1.08!",
-                "Nenhuma atualização planejada no momento. Aproveite todos os recursos da v1.08!",
-                "Nenhuma atualização planeada no momento. Aproveite todos os recursos da v1.08!",
-                "No hay actualizaciones planificadas actualmente. ¡Disfruta de PS2Manager v1.08!",
-                "На данный момент обновлений не планируется. Наслаждайтесь всеми функциями v1.08!",
-                "現在計画されている更新はありません。v1.08の全機能をお楽しみください！"
+                "No future updates currently planned. Enjoy all features of PS2Manager v1.9!",
+                "Nenhuma atualização planejada no momento. Aproveite todos os recursos da v1.9!",
+                "Nenhuma atualização planeada no momento. Aproveite todos os recursos da v1.9!",
+                "No hay actualizaciones planificadas actualmente. ¡Disfruta de PS2Manager v1.9!",
+                "На данный момент обновлений не планируется. Наслаждайтесь всеми функциями v1.9!",
+                "現在計画されている更新はありません。v1.9の全機能をお楽しみください！"
             ]
         }
     ]
@@ -1094,13 +1267,13 @@ class ChangelogTimelineModal(ctk.CTkToplevel):
         apply_window_icon(self)
         self.after(80, lambda: apply_window_icon(self))
 
-        self.cur_idx = 8  # Índice da v1.08 (atual)
+        self.cur_idx = 9
         lang_code = cfg.data.get("language", "PT_BR")
         self.lang_idx = LANGS.get(lang_code, 1)
 
         ctk.CTkLabel(
             self, text=t("roadmap_title"),
-            font=("Segoe UI Black", 19), text_color=cfg.get_color("accent")
+            font=("Segoe UI Semibold", 18), text_color=cfg.get_color("text_main")
         ).pack(pady=(20, 4))
         ctk.CTkLabel(
             self, text=t("roadmap_sub"),
@@ -1142,7 +1315,7 @@ class ChangelogTimelineModal(ctk.CTkToplevel):
         )
         self.card.pack(fill="both", expand=True, padx=28, pady=12)
 
-        self.lbl_ver = ctk.CTkLabel(self.card, text="", font=("Segoe UI Black", 24), text_color=cfg.get_color("accent"))
+        self.lbl_ver = ctk.CTkLabel(self.card, text="", font=("Segoe UI Semibold", 22), text_color=cfg.get_color("accent"))
         self.lbl_ver.pack(pady=(22, 2))
         self.lbl_date = ctk.CTkLabel(self.card, text="", font=("Consolas", 12, "bold"), text_color=cfg.get_color("text_muted"))
         self.lbl_date.pack(pady=(0, 14))
@@ -1183,7 +1356,7 @@ class ChangelogTimelineModal(ctk.CTkToplevel):
 
     def update_view(self):
         item = self.RELEASES[self.cur_idx]
-        is_cur = (self.cur_idx == 8)
+        is_cur = (self.cur_idx == 9)
         self.lbl_ver.configure(
             text=f"{item['ver']} — {t('roadmap_cur')}" if is_cur else item['ver'],
             text_color=cfg.get_color("highlight") if is_cur else cfg.get_color("accent")
@@ -1214,7 +1387,7 @@ class GameDetailsModal(ctk.CTkToplevel):
         self.app, self.game_data = master, game_data
         ctk.CTkLabel(
             self, text=game_data.get('name', 'Unknown'),
-            font=("Segoe UI Black", 17), text_color=cfg.get_color("text_main")
+            font=("Segoe UI Semibold", 16), text_color=cfg.get_color("text_main")
         ).pack(pady=(20, 4), padx=20)
         ctk.CTkLabel(
             self, text=game_data.get('path', ''),
@@ -1242,14 +1415,14 @@ class GameDetailsModal(ctk.CTkToplevel):
         btn_frame.pack(fill="x", pady=(18, 8), padx=22)
 
         ctk.CTkButton(
-            btn_frame, text=t("lib_btn_test"), font=("Segoe UI", 11, "bold"), height=38,
+            btn_frame, text=t("lib_btn_test"), font=("Segoe UI Semibold", 11), height=36,
             fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
             corner_radius=rad,
-            command=lambda: [sound_fx.play_click(), PCSX2Integration.test_iso(game_data['path'], lambda e: messagebox.showerror(t("error"), e))]
+            command=self._test_in_pcsx2
         ).pack(side="left", expand=True, fill="x", padx=(0, 5))
 
         ctk.CTkButton(
-            btn_frame, text=t("lib_btn_inst"), font=("Segoe UI", 11, "bold"), height=38,
+            btn_frame, text=t("lib_btn_inst"), font=("Segoe UI Semibold", 11), height=36,
             fg_color=cfg.get_color("success"), corner_radius=rad,
             command=self.send_to_install
         ).pack(side="left", expand=True, fill="x", padx=5)
@@ -1257,7 +1430,7 @@ class GameDetailsModal(ctk.CTkToplevel):
         btn_frame_mid = ctk.CTkFrame(self, fg_color="transparent")
         btn_frame_mid.pack(fill="x", pady=(0, 8), padx=22)
         ctk.CTkButton(
-            btn_frame_mid, text=t("lib_btn_cfg"), font=("Segoe UI", 11, "bold"), height=38,
+            btn_frame_mid, text=t("lib_btn_cfg"), font=("Segoe UI Semibold", 11), height=36,
             fg_color=cfg.get_color("chip_bg"), hover_color=cfg.get_hover("card_hover", "chip_bg"),
             text_color=cfg.get_color("highlight"), corner_radius=rad,
             command=self.send_to_opl_cfg
@@ -1266,14 +1439,22 @@ class GameDetailsModal(ctk.CTkToplevel):
         btn_frame2 = ctk.CTkFrame(self, fg_color="transparent")
         btn_frame2.pack(fill="x", pady=(4, 16), padx=22)
         ctk.CTkButton(
-            btn_frame2, text=t("lib_btn_rem"), font=("Segoe UI", 11, "bold"), height=36,
+            btn_frame2, text=t("lib_btn_rem"), font=("Segoe UI Semibold", 11), height=34,
             fg_color=cfg.get_color("danger"), corner_radius=rad, command=self.remove_game
         ).pack(side="left", expand=True, fill="x", padx=(0, 5))
         ctk.CTkButton(
-            btn_frame2, text=t("lib_btn_close"), font=("Segoe UI", 11, "bold"), height=36,
+            btn_frame2, text=t("lib_btn_close"), font=("Segoe UI Semibold", 11), height=34,
             fg_color=cfg.get_color("border"), text_color=cfg.get_color("text_main"),
-            corner_radius=rad, command=lambda: [sound_fx.play_close(), self.destroy()]
+            corner_radius=rad, command=self._close_modal
         ).pack(side="right", expand=True, fill="x", padx=(5, 0))
+
+    def _test_in_pcsx2(self):
+        sound_fx.play_click()
+        PCSX2Integration.test_iso(self.game_data['path'], lambda e: messagebox.showerror(t("error"), e))
+
+    def _close_modal(self):
+        sound_fx.play_close()
+        self.destroy()
 
     def send_to_install(self):
         sound_fx.play_click()
@@ -1299,9 +1480,6 @@ class GameDetailsModal(ctk.CTkToplevel):
             self.destroy()
 
 
-# ==============================================================================
-# CHEAT ENGINE (.CHT) - 100% PRESERVADO E POLIDO
-# ==============================================================================
 class CheatEditorModal(ctk.CTkToplevel):
     def __init__(self, master, app, cht_folder, edit_file=None):
         super().__init__(master)
@@ -1400,7 +1578,7 @@ class AddCheatModal(ctk.CTkToplevel):
         self.after(80, lambda: apply_window_icon(self))
 
         self.app, self.cht_folder = app, cht_folder
-        ctk.CTkLabel(self, text=t("cht_add"), font=("Segoe UI Black", 16), text_color=cfg.get_color("text_main")).pack(pady=(22, 24))
+        ctk.CTkLabel(self, text=t("cht_add"), font=("Segoe UI Semibold", 15), text_color=cfg.get_color("text_main")).pack(pady=(22, 24))
         r = cfg.get_radius("button")
         ctk.CTkButton(self, text=t("cht_import"), font=("Segoe UI", 12, "bold"), fg_color=cfg.get_color("accent"), height=40, corner_radius=r, command=self.import_cht).pack(fill="x", padx=36, pady=8)
         ctk.CTkButton(self, text=t("cht_create"), font=("Segoe UI", 12, "bold"), fg_color=cfg.get_color("success"), height=40, corner_radius=r, command=self.create_scratch).pack(fill="x", padx=36, pady=8)
@@ -1434,7 +1612,7 @@ class CheatManagerPage(ctk.CTkFrame):
         self.grid_rowconfigure(3, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
-        PageHeader(self, t("tab_cht"), "", badge_text="PS2RD / OPL").grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        PageHeader(self, t("tab_cht"), "").grid(row=0, column=0, sticky="ew", pady=(0, 14))
 
         folder_frm = ctk.CTkFrame(
             self, fg_color=cfg.get_color("card_base"),
@@ -1559,16 +1737,13 @@ class CheatManagerPage(ctk.CTkFrame):
                 messagebox.showerror(t("error"), str(e))
 
 
-# ==============================================================================
-# PCSX2 TESTER, GRAVADOR REAL DE DVD & GERENCIADOR DE APPS ELF
-# ==============================================================================
 class EmulatorTestPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
         self.app = app
         self.grid_columnconfigure(0, weight=1)
 
-        PageHeader(self, t("tab_emu"), t("emu_info"), badge_text="PCSX2").grid(row=0, column=0, sticky="ew", pady=(0, 15))
+        PageHeader(self, t("tab_emu"), t("emu_info")).grid(row=0, column=0, sticky="ew", pady=(0, 15))
         card = ctk.CTkFrame(self, fg_color=cfg.get_color("card_base"), corner_radius=cfg.get_radius("card"), border_width=cfg.get_border_width(), border_color=cfg.get_color("border"))
         card.grid(row=1, column=0, sticky="nsew")
 
@@ -1606,7 +1781,7 @@ class DvdBurnerPage(ctk.CTkFrame):
         super().__init__(master, fg_color="transparent")
         self.app = app
         self.grid_columnconfigure(0, weight=1)
-        PageHeader(self, t("burn_title"), "", badge_text="IMAPI2 / ISOBURN").grid(row=0, column=0, sticky="ew", pady=(0, 15))
+        PageHeader(self, t("burn_title"), "").grid(row=0, column=0, sticky="ew", pady=(0, 15))
 
         frm = ctk.CTkFrame(self, fg_color=cfg.get_color("card_base"), border_width=cfg.get_border_width(), border_color=cfg.get_color("border"), corner_radius=cfg.get_radius("card"))
         frm.grid(row=1, column=0, sticky="nsew")
@@ -1665,11 +1840,26 @@ class DvdBurnerPage(ctk.CTkFrame):
         target_b = next((b for b in burners if b['name'] == drv_name), None)
         self.btn_burn.configure(state="disabled")
         self.prog.set(0)
+
+        def _burn_done(_res):
+            def _ui():
+                self.btn_burn.configure(state="normal")
+                sound_fx.play_success()
+                messagebox.showinfo(t("success"), t("burn_done"))
+            self.app.after(0, _ui)
+
+        def _burn_err(e):
+            def _ui():
+                self.btn_burn.configure(state="normal")
+                sound_fx.play_error()
+                messagebox.showerror(t("burn_err_title"), str(e))
+            self.app.after(0, _ui)
+
         DvdBurnerWorker.burn(
             iso, target_b['id'] if target_b else drv_name, self.var_spd.get(),
             cb_prog=lambda v: self.app.after(0, lambda: self.prog.set(v)),
-            cb_done=lambda _: self.app.after(0, lambda: [self.btn_burn.configure(state="normal"), sound_fx.play_success(), messagebox.showinfo(t("success"), t("burn_done"))]),
-            cb_err=lambda e: self.app.after(0, lambda: [self.btn_burn.configure(state="normal"), sound_fx.play_error(), messagebox.showerror(t("burn_err_title"), str(e))])
+            cb_done=_burn_done,
+            cb_err=_burn_err
         )
 
 

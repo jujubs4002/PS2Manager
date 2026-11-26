@@ -22,15 +22,7 @@ if PYCDLIB_SUPPORT:
     import pycdlib
 
 
-# ==============================================================================
-# 1. VERIFICADOR DE FRAGMENTAÇÃO & OTIMIZADOR USB (ANTI-TELA PRETA DO OPL)
-# ==============================================================================
 class UsbDefragWorker:
-    """
-    Inspeciona os extents físicos reais de arquivos no Windows via DeviceIoControl
-    (FSCTL_GET_RETRIEVAL_POINTERS = 0x00090073) sem exigir privilégios de Admin,
-    desfragmenta por pré-alocação contígua + escrita sequencial e valida hashes.
-    """
     FSCTL_GET_RETRIEVAL_POINTERS = 0x00090073
     FILE_READ_ATTRIBUTES = 0x0080
     GENERIC_WRITE = 0x40000000
@@ -44,7 +36,6 @@ class UsbDefragWorker:
 
     @classmethod
     def get_file_fragments(cls, filepath):
-        """Retorna a quantidade exata de fragmentos físicos não-contíguos do arquivo no disco."""
         if not os.path.exists(filepath):
             return 0
         try:
@@ -134,7 +125,6 @@ class UsbDefragWorker:
 
     @classmethod
     def scan_usb_games(cls, root_path):
-        """Escaneia DVD/, CD/, POPS/ e partes ul.* na unidade USB informada."""
         results = []
         if not root_path or not os.path.exists(root_path):
             return results
@@ -176,7 +166,6 @@ class UsbDefragWorker:
 
     @classmethod
     def _preallocate_contiguous_copy(cls, src_path, tmp_path, cb_prog):
-        """Pré-aloca todo o tamanho contínuo via Win32 SetFilePointerEx + SetEndOfFile e copia em blocos de 8 MB."""
         total_size = os.path.getsize(src_path)
         k32 = ctypes.windll.kernel32
         k32.CreateFileW.restype = ctypes.c_void_p
@@ -312,12 +301,7 @@ class UsbDefragWorker:
         threading.Thread(target=run, daemon=True).start()
 
 
-# ==============================================================================
-# 2. EDITOR DE COMPATIBILIDADE & MODOS DO OPL (CFG + WIDESCREEN + GSM)
-# ==============================================================================
 class OplCfgManager:
-    """Leitor e gravador real de arquivos CFG/<GameID>.cfg do Open PS2 Loader."""
-
     GSM_MODES = {
         "NTSC (60Hz Interlaced)": 0,
         "NTSC Non-Interlaced (240p)": 1,
@@ -360,7 +344,6 @@ class OplCfgManager:
 
     @staticmethod
     def discover_games(root_path, library_games=None):
-        """Lista todos os jogos encontrados no USB/pasta OPL + biblioteca local."""
         found = {}
         if root_path and os.path.exists(root_path):
             for sub in ["DVD", "CD"]:
@@ -547,16 +530,8 @@ class OplCfgManager:
         return cfg_file
 
 
-# ==============================================================================
-# 3. CONVERSOR PS1 POPSTARTER (.BIN/.CUE ➔ .VCD NA PASTA DOWNLOADS)
-# ==============================================================================
 class PopStarterConverter:
-    """
-    Converte imagens PS1 (.CUE + .BIN, único ou multi-track) para o formato binário
-    oficial .VCD do POPStarter (1 MB header 0x100000 com TOC BCD POPS + setores raw 2352),
-    salvando diretamente na pasta Downloads do usuário.
-    """
-    VCD_HEADER_SIZE = 0x100000  # 1,048,576 bytes (1 MB exato exigido pelo POPS)
+    VCD_HEADER_SIZE = 0x100000
 
     @staticmethod
     def get_user_downloads_dir():
@@ -588,10 +563,6 @@ class PopStarterConverter:
 
     @classmethod
     def parse_cue_or_bin(cls, src_path):
-        """
-        Retorna (lista_de_arquivos_bin, lista_de_tracks, total_sectors).
-        Suporta tanto seleção direta do .cue quanto seleção de um .bin.
-        """
         ext = os.path.splitext(src_path)[1].lower()
         cue_path = None
         if ext == ".cue":
@@ -696,7 +667,6 @@ class PopStarterConverter:
 
     @classmethod
     def build_pops_header(cls, tracks, total_sectors):
-        """Constrói o cabeçalho binário oficial de 1 MB (0x100000 bytes) do POPStarter/POPS."""
         hdr = bytearray(cls.VCD_HEADER_SIZE)
         first_trk = tracks[0]["num"]
         last_trk = tracks[-1]["num"]
@@ -803,20 +773,9 @@ class PopStarterConverter:
         threading.Thread(target=run, daemon=True).start()
 
 
-# ==============================================================================
-# 4. PATCHER PERMANENTE DE WIDESCREEN 16:9 & CONVERSOR PAL ➔ NTSC (+ IPS/ESR)
-# ==============================================================================
 class WidescreenNtscPatcher:
-    """
-    Aplica patches permanentes diretamente no binário ELF de boot dentro da ISO de PS2:
-      - Conversor PAL (50Hz) ➔ NTSC (60Hz) via patch de syscalls SetGsCrt ($a1=3 -> $a1=2)
-      - Patch Permanente Widescreen 16:9 (via arquivo .pnach do PCSX2 ou heurística 4:3->16:9)
-      - Patch IPS tradicional e remoção de trava de região ESR
-    """
-
     @staticmethod
     def _locate_boot_elf_in_iso(iso_path):
-        """Encontra o offset em bytes e o tamanho do executável ELF principal dentro da ISO."""
         if PYCDLIB_SUPPORT:
             try:
                 iso = pycdlib.PyCdlib()
@@ -867,7 +826,6 @@ class WidescreenNtscPatcher:
 
     @staticmethod
     def _parse_elf_segments(elf_bytes):
-        """Lê os Program Headers (PT_LOAD) de um ELF32 MIPS Little-Endian do PS2."""
         if len(elf_bytes) < 52 or elf_bytes[:4] != b'\x7fELF':
             return []
         e_phoff = struct.unpack_from('<I', elf_bytes, 28)[0]
@@ -885,7 +843,6 @@ class WidescreenNtscPatcher:
 
     @classmethod
     def _apply_pnach_to_elf(cls, elf_buf, pnach_path):
-        """Injeta códigos de memória EE de um arquivo .pnach diretamente nas seções do ELF."""
         segments = cls._parse_elf_segments(elf_buf)
         if not segments:
             return 0
@@ -926,7 +883,6 @@ class WidescreenNtscPatcher:
 
     @staticmethod
     def _apply_auto_widescreen_to_elf(elf_buf):
-        """Substitui constantes de aspecto 4:3 (1.3333334 / MIPS lui+ori) por 16:9 (1.7777778) no ELF."""
         count = 0
         # 1) Float IEEE-754 4/3 (0x3FAAAAAB) alinhado a 4 bytes -> 16/9 (0x3FE38E39)
         old_f1 = struct.pack('<I', 0x3FAAAAAB)
@@ -953,10 +909,6 @@ class WidescreenNtscPatcher:
 
     @staticmethod
     def _apply_pal_to_ntsc_to_elf(elf_buf):
-        """
-        Procura chamadas SetGsCrt (syscall 0x02: li $v1, 2 / addiu $v1, $zero, 2 + syscall)
-        e altera o carregamento de $a1 = 3 (PAL 50Hz) para $a1 = 2 (NTSC 60Hz).
-        """
         patched = 0
         for pos in range(32, len(elf_buf) - 16, 4):
             ins_sys = struct.unpack_from('<I', elf_buf, pos)[0]
@@ -1076,20 +1028,7 @@ class WidescreenNtscPatcher:
         threading.Thread(target=run, daemon=True).start()
 
 
-# ==============================================================================
-# 5. ART SCRAPER 2.0 - KIT COMPLETO DE ARTES DO OPL COM PRÉVIA VISUAL
-# ==============================================================================
 class ArtScraperV2Worker:
-    """
-    Baixa o kit completo de artes do OPL para a pasta ART/:
-      - _COV (Capa Frontal)
-      - _COV2 (Capa Traseira)
-      - _DISC (Ícone do Disco)
-      - _BG (Plano de Fundo)
-      - _SCR (Screenshot In-Game)
-      - _LGO (Logo Transparente)
-    """
-
     ART_SLOTS = ["COV", "COV2", "DISC", "BG", "SCR", "LGO"]
 
     @staticmethod
@@ -1131,7 +1070,6 @@ class ArtScraperV2Worker:
 
     @classmethod
     def find_local_arts(cls, root_path, game_id):
-        """Retorna um dict { 'COV': caminho_ou_None, ... } das artes já salvas em ART/."""
         opl_id = ArtScraperWorker.format_opl_id(game_id)
         art_dir = os.path.join(root_path, "ART") if not root_path.upper().endswith("ART") else root_path
         found = {slot: None for slot in cls.ART_SLOTS}
@@ -1220,20 +1158,7 @@ class ArtScraperV2Worker:
         threading.Thread(target=run, daemon=True).start()
 
 
-# ==============================================================================
-# 6. GERENCIADOR E CONVERSOR DE SAVES DE MEMORY CARD (PCSX2 .ps2 ⇄ OPL VMC .bin)
-# ==============================================================================
 class MemoryCardManager:
-    """
-    Motor binário real do sistema de arquivos Sony PS2 Memory Card Format 1.2.0.0:
-      - Suporta cartões PCSX2 (.ps2 com páginas de 528 bytes e ECC Hamming real)
-      - Suporta cartões OPL VMC (.bin com páginas brutas de 512 bytes, 8/16/32/64 MB)
-      - Lista saves reais lendo Superblock, Indirect FAT, FAT e entradas de diretório + icon.sys
-      - Exporta e Importa saves no formato universal .PSU (EMS Memory Adapter / uLaunchELF / PCSX2)
-      - Exclui saves liberando clusters na FAT
-      - Converte .ps2 ⇄ .bin (removendo ou recalculando ECC oficial) e formata novos cartões do zero!
-    """
-
     MAGIC = b"Sony PS2 Memory Card Format 1.2.0.0\x00\x00\x00\x00\x00"
     DF_READ = 0x0001
     DF_WRITE = 0x0002
@@ -1274,7 +1199,6 @@ class MemoryCardManager:
 
     @classmethod
     def calc_ecc_128(cls, chunk128):
-        """Calcula os 3 bytes de ECC Hamming oficial do PS2 para um bloco de 128 bytes."""
         cls._ensure_ecc_table()
         tbl = cls._COL_PARITY_TABLE
         column_parity = 0x77
@@ -1290,7 +1214,6 @@ class MemoryCardManager:
 
     @classmethod
     def calc_page_spare(cls, page512):
-        """Retorna os 16 bytes de spare/ECC para uma página de 512 bytes (formato .ps2 PCSX2)."""
         if page512 == b'\xFF' * 512:
             return b'\xFF' * 16
         e0 = cls.calc_ecc_128(page512[0:128])
@@ -1301,7 +1224,6 @@ class MemoryCardManager:
 
     @staticmethod
     def _now_ps2_tod():
-        """Retorna 8 bytes de timestamp no fuso JST (UTC+9) do PS2: pad, sec, min, hour, day, month, year(u16)."""
         jst = datetime.now(timezone(timedelta(hours=9)))
         return struct.pack('<BBBBBBH', 0, jst.second, jst.minute, jst.hour, jst.day, jst.month, jst.year)
 
@@ -1316,10 +1238,6 @@ class MemoryCardManager:
 
     @classmethod
     def _load_raw_image(cls, card_path):
-        """
-        Carrega um cartão .ps2 (528B/página) ou .bin (512B/página) e retorna
-        (bytearray_sem_ecc_512, has_ecc, superblock_dict).
-        """
         with open(card_path, 'rb') as f:
             raw_file = f.read()
 
@@ -1370,7 +1288,6 @@ class MemoryCardManager:
 
     @classmethod
     def _save_raw_image(cls, card_path, clean_data, has_ecc, page_len=512):
-        """Grava o bytearray de volta em disco (recalculando ECC Hamming de 16B se for .ps2)."""
         TransferLockManager.acquire("Gravação de Memory Card PS2")
         try:
             tmp_path = card_path + ".mctmp"
@@ -1394,7 +1311,6 @@ class MemoryCardManager:
 
     @staticmethod
     def _get_fat_table(clean_data, sb):
-        """Retorna lista de (fat_cluster_abs_offset, indice_local) e os valores inteiros da FAT."""
         csz = sb["cluster_size"]
         entries_per_cluster = csz // 4
         fat_clusters = []
@@ -1408,7 +1324,7 @@ class MemoryCardManager:
                     fat_clusters.append(ptr)
 
         fat_values = []
-        fat_locations = []  # byte offset de cada entrada FAT i
+        fat_locations = []
         for fc in fat_clusters:
             f_off = fc * csz
             if f_off + csz > len(clean_data):
@@ -1447,7 +1363,6 @@ class MemoryCardManager:
 
     @staticmethod
     def _decode_iconsys_title(iconsys_bytes):
-        """Extrai e decodifica o título do jogo em Shift-JIS/ASCII do arquivo icon.sys (offset 0xC0)."""
         if len(iconsys_bytes) < 0x104 or iconsys_bytes[:4] != b'PS2D':
             return ""
         line_break = struct.unpack_from('<H', iconsys_bytes, 6)[0]
@@ -1459,7 +1374,6 @@ class MemoryCardManager:
                 full = f"{p1} {p2}".strip()
             else:
                 full = raw_title.decode('shift_jis', errors='ignore').strip()
-            # Converte caracteres full-width japoneses ASCII (ex: Ｇｏｄ -> God) para leitura limpa
             norm = []
             for ch in full:
                 code = ord(ch)
@@ -1475,7 +1389,6 @@ class MemoryCardManager:
 
     @classmethod
     def inspect_card(cls, card_path):
-        """Lista todos os saves reais presentes no cartão (.ps2 ou .bin) + estatísticas de espaço."""
         clean_data, has_ecc, sb = cls._load_raw_image(card_path)
         fat_values, _ = cls._get_fat_table(clean_data, sb)
         csz = sb["cluster_size"]
@@ -1493,7 +1406,7 @@ class MemoryCardManager:
         max_entries = min(root_len, len(root_bytes) // 512)
         saves = []
 
-        for i in range(2, max_entries):  # Pula 0 ('.') e 1 ('..')
+        for i in range(2, max_entries):
             ent = root_bytes[i * 512:(i + 1) * 512]
             mode = struct.unpack_from('<H', ent, 0)[0]
             if not (mode & cls.DF_EXISTS) or not (mode & cls.DF_DIR):
@@ -1550,7 +1463,6 @@ class MemoryCardManager:
 
     @classmethod
     def export_psu(cls, card_path, target_dir_name, out_psu_path):
-        """Exporta um diretório de save do cartão para um arquivo .PSU universal de 512-byte blocks."""
         clean_data, _, sb = cls._load_raw_image(card_path)
         fat_values, _ = cls._get_fat_table(clean_data, sb)
 
@@ -1585,11 +1497,9 @@ class MemoryCardManager:
                 f_len = struct.unpack_from('<I', f_ent, 4)[0]
                 f_clus = struct.unpack_from('<I', f_ent, 16)[0]
                 f_data = cls._read_rel_clusters(clean_data, sb, cls._follow_chain(fat_values, f_clus))[:f_len] if f_len > 0 else b''
-                # Zera campos internos de cluster no PSU
                 struct.pack_into('<I', f_ent, 16, 0)
                 valid_files.append((f_ent, f_data))
 
-        # Cabeçalho PSU: entrada principal com length = 2 ('.' e '..') + len(valid_files)
         psu_hdr = bytearray(dir_ent)
         struct.pack_into('<I', psu_hdr, 4, 2 + len(valid_files))
         struct.pack_into('<I', psu_hdr, 16, 0)
@@ -1613,7 +1523,6 @@ class MemoryCardManager:
 
     @classmethod
     def delete_save(cls, card_path, target_dir_name):
-        """Remove um save do cartão liberando todos os seus clusters na FAT."""
         clean_data, has_ecc, sb = cls._load_raw_image(card_path)
         fat_values, fat_locs = cls._get_fat_table(clean_data, sb)
         csz = sb["cluster_size"]
@@ -1655,7 +1564,6 @@ class MemoryCardManager:
             if 0 <= rel_c < len(fat_locs):
                 struct.pack_into('<I', clean_data, fat_locs[rel_c], 0x7FFFFFFF)
 
-        # Desmarca DF_EXISTS na entrada do diretório raiz
         old_mode = struct.unpack_from('<H', root_bytes, ent_off)[0]
         struct.pack_into('<H', root_bytes, ent_off, old_mode & ~cls.DF_EXISTS)
         for idx_c, rel_c in enumerate(root_chain):
@@ -1667,7 +1575,6 @@ class MemoryCardManager:
 
     @classmethod
     def import_psu(cls, card_path, psu_path):
-        """Importa um arquivo .PSU real para dentro de um cartão .ps2 ou .bin."""
         with open(psu_path, 'rb') as f:
             psu_raw = f.read()
         if len(psu_raw) < 1536:
@@ -1695,7 +1602,6 @@ class MemoryCardManager:
             pos += padded
             files_to_write.append((f_hdr, f_data))
 
-        # Se o save já existir no cartão, substitui limpando o anterior
         info = cls.inspect_card(card_path)
         if any(s["dir_name"] == save_name for s in info["saves"]):
             cls.delete_save(card_path, save_name)
@@ -1728,7 +1634,6 @@ class MemoryCardManager:
                 abs_off = (alloc_off + rel_c) * csz
                 clean_data[abs_off:abs_off + csz] = chunk
 
-        # 1) Aloca e grava cada arquivo do save
         built_sub_entries = [dot_ent, dotdot_ent]
         for f_hdr, f_data in files_to_write:
             if len(f_data) > 0:
@@ -1741,17 +1646,14 @@ class MemoryCardManager:
             struct.pack_into('<H', f_hdr, 0, struct.unpack_from('<H', f_hdr, 0)[0] | cls.DF_EXISTS | cls.DF_FILE)
             built_sub_entries.append(f_hdr)
 
-        # 2) Aloca e grava os clusters do subdiretório do save
         sub_dir_bytes = b"".join(bytes(e) for e in built_sub_entries)
         sub_n_clus = (len(sub_dir_bytes) + csz - 1) // csz
         sub_chain = alloc_chain(sub_n_clus)
 
-        # Ajusta '.' na entrada 0 do subdiretório
         root_chain = cls._follow_chain(fat_values, sb["rootdir_cluster"])
         root_bytes = bytearray(cls._read_rel_clusters(clean_data, sb, root_chain))
         root_len = struct.unpack_from('<I', root_bytes, 4)[0]
 
-        # Procura slot livre no root_dir ou expande root_dir em +1 cluster
         slot_idx = None
         for i in range(2, min(root_len, len(root_bytes) // 512)):
             m_val = struct.unpack_from('<H', root_bytes, i * 512)[0]
@@ -1775,7 +1677,6 @@ class MemoryCardManager:
         sub_dir_bytes = b"".join(bytes(e) for e in built_sub_entries)
         write_chain_bytes(sub_chain, sub_dir_bytes)
 
-        # 3) Grava a entrada na tabela raiz
         struct.pack_into('<H', dir_hdr, 0, dir_mode | cls.DF_EXISTS | cls.DF_DIR)
         struct.pack_into('<I', dir_hdr, 4, len(built_sub_entries))
         struct.pack_into('<I', dir_hdr, 16, sub_chain[0])
@@ -1787,27 +1688,21 @@ class MemoryCardManager:
 
     @classmethod
     def create_blank_card(cls, out_path, size_mb=8, with_ecc=False):
-        """
-        Cria e formata um Memory Card PS2 100% autêntico do zero (8, 16, 32 ou 64 MB).
-        Se with_ecc=True, gera no formato .ps2 do PCSX2 (528 bytes/página com ECC Hamming).
-        Se with_ecc=False, gera no formato .bin VMC do OPL (512 bytes/página).
-        """
         page_len = 512
         pages_per_cluster = 2
-        cluster_size = page_len * pages_per_cluster  # 1024 bytes
+        cluster_size = page_len * pages_per_cluster
         pages_per_block = 16
-        clusters_per_block = pages_per_block // pages_per_cluster  # 8 clusters = 8 KB por erase block
+        clusters_per_block = pages_per_block // pages_per_cluster
 
         clusters_per_card = (size_mb * 1024 * 1024) // cluster_size
         blocks_per_card = clusters_per_card // clusters_per_block
 
-        entries_per_cluster = cluster_size // 4  # 256 entradas de 32-bits por cluster
+        entries_per_cluster = cluster_size // 4
         n_fat_clusters = (clusters_per_card + entries_per_cluster - 1) // entries_per_cluster
         n_ifc_clusters = (n_fat_clusters + entries_per_cluster - 1) // entries_per_cluster
 
-        ifc_start = 8  # Primeiro bloco (clusters 0..7) reservado ao Superblock
+        ifc_start = 8
         fat_start = ifc_start + n_ifc_clusters
-        # Alinha alloc_offset ao próximo erase block (múltiplo de 8 clusters)
         alloc_offset = ((fat_start + n_fat_clusters + clusters_per_block - 1) // clusters_per_block) * clusters_per_block
         backup1 = blocks_per_card - 1
         backup2 = blocks_per_card - 2
@@ -1815,7 +1710,6 @@ class MemoryCardManager:
 
         clean_data = bytearray(b'\xFF' * (clusters_per_card * cluster_size))
 
-        # 1) Monta Superblock (Cluster 0, Página 0)
         sb_page = bytearray(cluster_size)
         sb_page[0:40] = cls.MAGIC
         struct.pack_into('<HHHH', sb_page, 40, page_len, pages_per_cluster, pages_per_block, 0xFF00)
@@ -1827,20 +1721,17 @@ class MemoryCardManager:
         struct.pack_into('<BBHII', sb_page, 336, 2, 0x2B, 0, 1, 0)
         clean_data[0:cluster_size] = sb_page
 
-        # 2) Monta Indirect FAT (IFC)
         ifc_bytes = bytearray(b'\xFF' * (n_ifc_clusters * cluster_size))
         for i in range(n_fat_clusters):
             struct.pack_into('<I', ifc_bytes, i * 4, fat_start + i)
         clean_data[ifc_start * cluster_size:(ifc_start + n_ifc_clusters) * cluster_size] = ifc_bytes
 
-        # 3) Monta FAT (cluster 0 alocado para Root Dir = 0xFFFFFFFF; demais livres = 0x7FFFFFFF)
         fat_bytes = bytearray(b'\xFF' * (n_fat_clusters * cluster_size))
         for c in range(alloc_end):
             val = 0xFFFFFFFF if c == 0 else 0x7FFFFFFF
             struct.pack_into('<I', fat_bytes, c * 4, val)
         clean_data[fat_start * cluster_size:(fat_start + n_fat_clusters) * cluster_size] = fat_bytes
 
-        # 4) Monta Root Directory (alloc_offset + 0) com '.' e '..'
         tod = cls._now_ps2_tod()
         root_cluster = bytearray(cluster_size)
         root_mode = cls.DF_READ | cls.DF_WRITE | cls.DF_EXECUTE | cls.DF_DIR | cls.DF_0400 | cls.DF_EXISTS
@@ -1868,7 +1759,6 @@ class MemoryCardManager:
 
     @classmethod
     def convert_card(cls, src_path, dst_path, target_ecc, cb_prog, cb_done, cb_err):
-        """Converte entre PCSX2 .ps2 (ECC 528B) e OPL VMC .bin (Raw 512B)."""
         def run():
             try:
                 cb_prog(0.15)

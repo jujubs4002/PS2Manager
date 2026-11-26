@@ -29,4 +29,7 @@ py -m PyInstaller ^
   --hidden-import scripts.v108_workers ^
   --hidden-import scripts.ui_pages ^
   --hidden-import scripts.ui_modals ^
+  --hidden-import scripts.telemetry ^
+  --hidden-import scripts.iso_browser ^
+  --hidden-import scripts.web_host ^
   --name "PS2Manager" ps2manager.py

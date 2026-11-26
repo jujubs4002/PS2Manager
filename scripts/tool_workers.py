@@ -30,7 +30,6 @@ if WIN32COM_SUPPORT:
 
 
 def _throttle_prog(cb, min_step=0.008, min_interval=0.05):
-    """Evita inundar a fila de eventos do Tkinter centenas de vezes por segundo em SSDs/NVMe rapidos."""
     state = [-1.0, 0.0]
 
     def _wrapped(val):
@@ -63,7 +62,6 @@ class APAManager:
         if APAManager._phys_cache[1] and (now - APAManager._phys_cache[0]) < 5.0:
             return list(APAManager._phys_cache[1])
         drives = []
-        # Leitura Win32 nativa em <1ms compatível com Windows 7 ate 11 (32-bit e 64-bit)
         if sys.platform == "win32":
             try:
                 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -115,7 +113,6 @@ class APAManager:
                     return list(drives)
             except Exception:
                 pass
-        # Fallback PowerShell compatível com Windows 7 (PowerShell 2.0 via Get-WmiObject) e Windows 8.1/10/11
         try:
             ps_cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-WmiObject Win32_DiskDrive | ForEach-Object { \\\"$($_.DeviceID)|$($_.Size)|$($_.Model)\\\" }"'
             res = subprocess.run(ps_cmd, shell=True, capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -515,7 +512,6 @@ class RealIsoTool:
                 os.makedirs(dst, exist_ok=True)
                 abs_iso = os.path.abspath(src)
 
-                # 1) Extração nativa via pycdlib (100% Python embutido, sem depender de ferramentas externas)
                 if PYCDLIB_SUPPORT:
                     try:
                         iso = pycdlib.PyCdlib()
@@ -551,7 +547,6 @@ class RealIsoTool:
                     except Exception:
                         pass
 
-                # 2) Fallback via 7-Zip caso seja UDF puro sem árvore ISO9660
                 sz_path = r"C:\Windows\System32\7z.exe" if os.path.exists(r"C:\Windows\System32\7z.exe") else (
                     r"C:\Program Files\7-Zip\7z.exe" if os.path.exists(r"C:\Program Files\7-Zip\7z.exe") else None
                 )
@@ -561,7 +556,6 @@ class RealIsoTool:
                         cb_prog(1.0)
                         return cb_done(True)
 
-                # 3) Fallback nativo Windows PowerShell Mount-DiskImage
                 ps_mount = f'powershell -ExecutionPolicy Bypass -Command "$img = Mount-DiskImage -ImagePath \'{abs_iso}\' -PassThru; $vol = $img | Get-Volume; if ($vol) {{ echo $vol.DriveLetter }} else {{ echo \'\' }}"'
                 result = subprocess.run(ps_mount, shell=True, capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
                 drive_letter = result.stdout.strip()
@@ -600,7 +594,6 @@ class RealIsoTool:
 
     @staticmethod
     def repack(src_dir, dst_iso, cb_prog, cb_done, cb_err):
-        """Reempacota uma pasta extraída para ISO9660 nível 3 compatível com PS2 e OPL."""
         def run():
             TransferLockManager.acquire("Reempacotamento de Pasta para ISO")
             try:
@@ -831,7 +824,6 @@ class PhysicalDriveRipper:
 
 
 class DvdBurnerWorker:
-    """Gravação real de DVD com suporte a isoburn.exe e IMAPI2."""
     @staticmethod
     def list_burners():
         burners = []
@@ -881,7 +873,6 @@ class DvdBurnerWorker:
 
 
 class SingleInstallWorker:
-    """Instalador 1-Clique real: detecta CD/DVD, FAT32 vs exFAT, divide se > 4GB e baixa capa."""
     @staticmethod
     def install(iso_path, target_drive, game_name, auto_cover, cb_prog, cb_done, cb_err):
         def run():
@@ -939,7 +930,6 @@ class SingleInstallWorker:
 
 
 class BatchInstallWorker:
-    """Fila de processamento em lote sequencial real."""
     def __init__(self, items, target_drive, auto_cover, cb_item_prog, cb_total_prog, cb_log, cb_done):
         self.items = items
         self.target_drive = target_drive

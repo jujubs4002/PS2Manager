@@ -29,19 +29,16 @@ def apply_console_visibility(show):
 
 
 def get_system_arch():
-    """Retorna a arquitetura do Sistema Operacional Windows ('x64' ou 'x86')."""
     if os.environ.get("PROCESSOR_ARCHITECTURE") == "AMD64" or os.environ.get("PROCESSOR_ARCHITEW6432") == "AMD64":
         return "x64"
     return "x86"
 
 
 def get_python_arch():
-    """Retorna se o Python atual é 64-bit ou 32-bit."""
     return "x64" if sys.maxsize > 2**32 else "x86"
 
 
 def is_legacy_windows():
-    """Verifica se o Windows é anterior ao Windows 10 (ex: Windows 7, 8 ou 8.1)."""
     try:
         return sys.getwindowsversion().major < 10
     except Exception:
@@ -67,12 +64,6 @@ def get_res_path(rel_path):
 
 
 def build_internal_python_cmd(*cli_args):
-    """
-    Garante que qualquer processo auxiliar ou script interno rode SEMPRE usando
-    o interpretador Python EMBUTIDO dentro do executável (quando compilado)
-    ou o próprio sys.executable atual (em desenvolvimento), NUNCA exigindo
-    Python instalado no PC do usuário.
-    """
     if getattr(sys, 'frozen', False):
         return [sys.executable, *cli_args]
     entry_script = os.path.join(BASE_DIR, "ps2manager.py")
@@ -80,7 +71,6 @@ def build_internal_python_cmd(*cli_args):
 
 
 def run_internal_script(script_rel_path, run_name="__main__"):
-    """Executa um script interno dentro de scripts/ usando o próprio runtime embutido."""
     target = get_res_path(script_rel_path)
     if not os.path.exists(target):
         target = os.path.join(BASE_DIR, "scripts", os.path.basename(script_rel_path))
@@ -88,7 +78,6 @@ def run_internal_script(script_rel_path, run_name="__main__"):
 
 
 def run_watchdog_loop(pid, lock_file, warn_msg):
-    """Modo Watchdog executado pelo próprio binário embutido (--watchdog)."""
     k32 = ctypes.windll.kernel32
     k32.OpenProcess.restype = ctypes.c_void_p
     k32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
@@ -120,7 +109,7 @@ def run_watchdog_loop(pid, lock_file, warn_msg):
 class AppLogger:
     def __init__(self):
         self.logs = []
-        self.log("PS2Manager V1.08 Core Engine Initialized.", "INFO")
+        self.log("ps2manager v1.9 ready", "INFO")
 
     def log(self, msg, level="INFO"):
         timestamp = time.strftime('%Y-%m-%d %H:%M:%S')
@@ -186,89 +175,87 @@ except Exception:
     WIN32COM_SUPPORT = False
 
 APP_NAME = "PS2 MANAGER"
-APP_VERSION = "V1.08"
-VERSION_COLOR_CODE = '8'
+APP_VERSION = "V1.9"
+VERSION_COLOR_CODE = '9'
 
 THEMES = {
     "Midnight Neon": {
-        "bg_main": "#060913", "bg_sidebar": "#04060C", "card_base": "#0E1525",
-        "card_hover": "#16213A", "accent": "#3B82F6", "accent_hover": "#2563EB",
-        "text_main": "#F8FAFC", "text_muted": "#7C8BA1", "success": "#10B981",
-        "warning": "#F59E0B", "danger": "#EF4444", "border": "#1E2D4A",
-        "chip_bg": "#152036", "highlight": "#22D3EE"
+        "bg_main": "#0D1017", "bg_sidebar": "#090B10", "card_base": "#141821",
+        "card_hover": "#1B202C", "accent": "#2563EB", "accent_hover": "#1D4ED8",
+        "text_main": "#ECEFF4", "text_muted": "#8A94A6", "success": "#16A34A",
+        "warning": "#D97706", "danger": "#DC2626", "border": "#222836",
+        "chip_bg": "#1A202C", "highlight": "#60A5FA"
     },
     "Dark": {
-        "bg_main": "#090D16", "bg_sidebar": "#05080F", "card_base": "#111827",
-        "card_hover": "#1B253B", "accent": "#2563EB", "accent_hover": "#1D4ED8",
-        "text_main": "#F1F5F9", "text_muted": "#94A3B8", "success": "#10B981",
-        "warning": "#F59E0B", "danger": "#EF4444", "border": "#1F2937",
-        "chip_bg": "#1E293B", "highlight": "#38BDF8"
+        "bg_main": "#111317", "bg_sidebar": "#0C0D10", "card_base": "#171A20",
+        "card_hover": "#1E222A", "accent": "#3B82F6", "accent_hover": "#2563EB",
+        "text_main": "#E5E7EB", "text_muted": "#8E95A2", "success": "#16A34A",
+        "warning": "#D97706", "danger": "#DC2626", "border": "#252932",
+        "chip_bg": "#1F232B", "highlight": "#93C5FD"
     },
     "Ocean": {
-        "bg_main": "#071124", "bg_sidebar": "#040A17", "card_base": "#10213E",
-        "card_hover": "#183059", "accent": "#00B4D8", "accent_hover": "#0096C7",
-        "text_main": "#F0F9FF", "text_muted": "#8DA4C4", "success": "#06D6A0",
-        "warning": "#FFD166", "danger": "#EF476F", "border": "#1E3A66",
-        "chip_bg": "#162C50", "highlight": "#72EFDD"
+        "bg_main": "#0B1320", "bg_sidebar": "#080E18", "card_base": "#111C2D",
+        "card_hover": "#17263C", "accent": "#0284C7", "accent_hover": "#0369A1",
+        "text_main": "#F0F6FC", "text_muted": "#889BB5", "success": "#0D9488",
+        "warning": "#D97706", "danger": "#E11D48", "border": "#1E2F4A",
+        "chip_bg": "#162438", "highlight": "#38BDF8"
     },
     "Obsidian": {
-        "bg_main": "#09090B", "bg_sidebar": "#050507", "card_base": "#141418",
-        "card_hover": "#1F1F26", "accent": "#E11D48", "accent_hover": "#BE123C",
-        "text_main": "#FAFAFA", "text_muted": "#A1A1AA", "success": "#22C55E",
-        "warning": "#EAB308", "danger": "#EF4444", "border": "#27272A",
-        "chip_bg": "#1E1E24", "highlight": "#FB7185"
+        "bg_main": "#0B0B0D", "bg_sidebar": "#070709", "card_base": "#131316",
+        "card_hover": "#1A1A1F", "accent": "#E11D48", "accent_hover": "#BE123C",
+        "text_main": "#F4F4F5", "text_muted": "#9E9EA8", "success": "#16A34A",
+        "warning": "#CA8A04", "danger": "#DC2626", "border": "#24242B",
+        "chip_bg": "#1B1B20", "highlight": "#FB7185"
     },
     "Light": {
-        "bg_main": "#F1F5F9", "bg_sidebar": "#E2E8F0", "card_base": "#FFFFFF",
-        "card_hover": "#F8FAFC", "accent": "#0284C7", "accent_hover": "#0369A1",
-        "text_main": "#0F172A", "text_muted": "#64748B", "success": "#059669",
-        "warning": "#D97706", "danger": "#DC2626", "border": "#CBD5E1",
-        "chip_bg": "#E2E8F0", "highlight": "#0369A1"
+        "bg_main": "#F3F5F8", "bg_sidebar": "#E6E9EF", "card_base": "#FFFFFF",
+        "card_hover": "#F8FAFC", "accent": "#2563EB", "accent_hover": "#1D4ED8",
+        "text_main": "#0F172A", "text_muted": "#5B6475", "success": "#15803D",
+        "warning": "#B45309", "danger": "#B91C1C", "border": "#D0D7E2",
+        "chip_bg": "#E4E8F0", "highlight": "#1D4ED8"
     }
 }
 
 ANIM_STYLES = ["Slide", "Rise", "Zoom", "Step"]
 
-# Idiomas oficiais: EN=English, PT_BR=Português (Brasil), PT=Português (Portugal), ES=Español, RU=Русский, JA=日本語
 LANGS = {"EN": 0, "PT_BR": 1, "PT": 2, "ES": 3, "RU": 4, "JA": 5}
 
 TRANSLATIONS = {
-    # Navegação Principal e Sub-menus
-    "nav_sec_main": ["MAIN WORKSPACE", "ÁREA PRINCIPAL", "ÁREA PRINCIPAL", "ÁREA PRINCIPAL", "ОСНОВНОЕ МЕНЮ", "メインメニュー"],
-    "nav_sec_tools": ["SPECIALIST TOOLS", "FERRAMENTAS AVANÇADAS", "FERRAMENTAS AVANÇADAS", "HERRAMIENTAS AVANZADAS", "ИНСТРУМЕНТЫ", "高度なツール"],
-    "tab_dash": ["DASHBOARD", "PAINEL", "PAINEL", "PANEL", "ПАНЕЛЬ", "ダッシュボード"],
-    "tab_lib": ["LIBRARY", "BIBLIOTECA", "BIBLIOTECA", "BIBLIOTECA", "БИБЛИОТЕКА", "ライブラリ"],
-    "tab_install": ["INSTALL TO USB", "INSTALAR NO PENDRIVE", "INSTALAR NA PEN USB", "INSTALAR EN USB", "УСТАНОВКА НА USB", "USBへインストール"],
-    "tab_batch": ["BATCH QUEUE", "FILA EM LOTE", "FILA POR LOTES", "COLA POR LOTES", "ПАКЕТНАЯ ОЧЕРЕДЬ", "一括キュー"],
-    "tab_usb": ["USB & DEFRAG", "USB & OTIMIZADOR", "USB & OTIMIZADOR", "USB Y OPTIMIZADOR", "USB И ДЕФРАГ", "USB＆最適化"],
-    "tab_opl_cfg": ["OPL MODES & GSM", "MODOS OPL & GSM", "MODOS OPL & GSM", "MODOS OPL Y GSM", "РЕЖИМЫ OPL И GSM", "OPL設定＆GSM"],
-    "tab_art": ["ART SCRAPER 2.0", "ARTES DO OPL 2.0", "ARTES DO OPL 2.0", "ARTES OPL 2.0", "ОБЛОЖКИ OPL 2.0", "OPLアート取得 2.0"],
-    "tab_mc": ["MEMORY CARD", "MEMORY CARD", "CARTÃO DE MEMÓRIA", "MEMORY CARD", "КАРТА ПАМЯТИ", "メモリーカード"],
-    "tab_emu": ["PCSX2 EMULATOR", "EMULADOR PCSX2", "EMULADOR PCSX2", "EMULADOR PCSX2", "ЭМУЛЯТОР PCSX2", "PCSX2エミュレータ"],
-    "tab_burn": ["BURN DVD", "GRAVAR DVD", "GRAVAR DVD", "GRABAR DVD", "ЗАПИСЬ DVD", "DVD書き込み"],
-    "sub_clone": ["  ↳ CLONE DRIVE", "  ↳ CLONAR PENDRIVE", "  ↳ CLONAR UNIDADE", "  ↳ CLONAR UNIDAD", "  ↳ КЛОНИРОВАТЬ ДИСК", "  ↳ ドライブ複製"],
-    "tab_mig": ["DISK CLONE & FORMAT", "CLONAR & FORMATAR", "CLONAR & FORMATAR", "CLONAR Y FORMATEAR", "КЛОН И ФОРМАТ", "複製＆フォーマット"],
-    "tab_apps": ["OPL APPS (.ELF)", "OPL APPS (.ELF)", "OPL APPS (.ELF)", "OPL APPS (.ELF)", "OPL ПРИЛОЖЕНИЯ", "OPLアプリ (.ELF)"],
-    "tab_iso": ["ISO / ZSO STUDIO", "EXTRAIR / ZSO / ISO", "EXTRAIR / ZSO / ISO", "ESTUDIO ISO / ZSO", "СТУДИЯ ISO / ZSO", "ISO / ZSOスタジオ"],
-    "tab_pops": ["PS1 POPSTARTER (.VCD)", "PS1 POPSTARTER (.VCD)", "PS1 POPSTARTER (.VCD)", "PS1 POPSTARTER (.VCD)", "PS1 POPSTARTER (.VCD)", "PS1 POPSTARTER (.VCD)"],
-    "tab_rip": ["DISC RIP & ANALYZE", "DISCO FÍSICO (RIP)", "DISCO FÍSICO (RIP)", "DISCO FÍSICO (RIP)", "ПРИВОД DVD/CD", "光学ディスク抽出・分析"],
-    "tab_util": ["USB UTIL (SPLIT)", "USB UTIL (DIVIDIR)", "USB UTIL (DIVIDIR)", "USB UTIL (DIVIDIR)", "USB UTIL (РАЗДЕЛЕНИЕ)", "USB UTIL（分割）"],
-    "tab_disc": ["DISC ANALYZER", "ANALISADOR DE DISCO", "ANALISADOR DE DISCO", "ANALIZADOR DE DISCO", "АНАЛИЗАТОР ДИСКА", "ディスク分析"],
-    "tab_set": ["SETTINGS", "CONFIGURAÇÕES", "DEFINIÇÕES", "AJUSTES", "НАСТРОЙКИ", "設定"],
-    "tab_more": ["MORE TOOLS  ➔", "MAIS FERRAMENTAS  ➔", "MAIS FERRAMENTAS  ➔", "MÁS HERRAMIENTAS  ➔", "ЕЩЁ ИНСТРУМЕНТЫ  ➔", "その他のツール  ➔"],
-    "tab_patcher": ["16:9 / NTSC / PATCHER", "PATCHER 16:9 & NTSC", "PATCHER 16:9 & NTSC", "PARCHE 16:9 Y NTSC", "ПАТЧЕР 16:9 И NTSC", "16:9・NTSCパッチャー"],
-    "tab_cht": ["CHEAT ENGINE (.CHT)", "CRIADOR DE CHEATS", "CRIADOR DE CHEATS", "GESTOR DE CHEATS", "ЧИТЫ ДЛЯ OPL", "チート管理 (.CHT)"],
-    "tab_apa": ["APA HDD EXPLORER", "EXPLORADOR HDD APA", "EXPLORADOR HDD APA", "EXPLORADOR HDD APA", "ПРОВОДНИК APA HDD", "APA HDDエクスプローラー"],
+    "nav_sec_main": ["Workspace", "Menu Principal", "Menu Principal", "Menú Principal", "Основное меню", "メインメニュー"],
+    "nav_sec_tools": ["Advanced Tools", "Ferramentas Avançadas", "Ferramentas Avançadas", "Herramientas Avanzadas", "Инструменты", "高度なツール"],
+    "tab_dash": ["Overview", "Painel Geral", "Painel Geral", "Panel General", "Обзор", "ダッシュボード"],
+    "tab_lib": ["Game Library", "Biblioteca de Jogos", "Biblioteca de Jogos", "Biblioteca", "Библиотека", "ゲームライブラリ"],
+    "tab_iso_dl": ["Download ISOs", "Baixar Jogos ISO", "Descarregar Jogos ISO", "Descargar ISOs", "Скачать ISO", "ISOダウンロード"],
+    "tab_install": ["USB Installer", "Instalar no USB", "Instalar na Pen USB", "Instalar en USB", "Установка на USB", "USBへ転送"],
+    "tab_batch": ["Batch Queue", "Fila em Lote", "Fila por Lotes", "Cola por Lotes", "Пакетная очередь", "一括キュー"],
+    "tab_usb": ["USB & Defrag", "Otimizador USB", "Otimizador USB", "Optimizador USB", "USB и Дефраг", "USB管理・最適化"],
+    "tab_opl_cfg": ["OPL Modes & GSM", "Configurações OPL", "Configurações OPL", "Ajustes OPL y GSM", "Режимы OPL и GSM", "OPL互換・GSM設定"],
+    "tab_art": ["OPL Artwork", "Capas & Artes OPL", "Capas & Artes OPL", "Carátulas OPL", "Обложки OPL", "OPLアート取得"],
+    "tab_mc": ["Memory Card", "Memory Card", "Cartão de Memória", "Memory Card", "Карта памяти", "メモリーカード"],
+    "tab_emu": ["PCSX2 Runner", "Emulador PCSX2", "Emulador PCSX2", "Emulador PCSX2", "Эмулятор PCSX2", "PCSX2テスト"],
+    "tab_burn": ["DVD Burner", "Gravador de DVD", "Gravador de DVD", "Grabar DVD", "Запись DVD", "DVD書き込み"],
+    "sub_clone": ["  Clone Drive", "  Clonar Pendrive", "  Clonar Unidade", "  Clonar Unidad", "  Клонировать диск", "  ドライブ複製"],
+    "tab_mig": ["Clone & Format", "Clonar & Formatar", "Clonar & Formatar", "Clonar y Formatear", "Клон и Формат", "複製・フォーマット"],
+    "tab_apps": ["OPL Apps (.ELF)", "Aplicativos ELF", "Aplicações ELF", "Aplicaciones ELF", "OPL Приложения", "OPLアプリ (.ELF)"],
+    "tab_iso": ["ISO / ZSO Studio", "Estúdio ISO / ZSO", "Estúdio ISO / ZSO", "Estudio ISO / ZSO", "Студия ISO / ZSO", "ISO / ZSOツール"],
+    "tab_pops": ["PS1 POPStarter (.VCD)", "PS1 POPStarter (.VCD)", "PS1 POPStarter (.VCD)", "PS1 POPStarter (.VCD)", "PS1 POPStarter (.VCD)", "PS1 POPStarter (.VCD)"],
+    "tab_rip": ["Optical Disc Rip", "Leitor de Disco (RIP)", "Leitor de Disco (RIP)", "Lector de Disco (RIP)", "Привод DVD/CD", "光学ディスク抽出"],
+    "tab_util": ["USBUtil Split", "USBUtil (Dividir)", "USBUtil (Dividir)", "USBUtil (Dividir)", "USBUtil (Разделение)", "USBUtil分割"],
+    "tab_disc": ["Disc Inspector", "Analisador de Disco", "Analisador de Disco", "Analizador de Disco", "Анализатор диска", "ディスク検査"],
+    "tab_set": ["Preferences", "Configurações", "Definições", "Ajustes", "Настройки", "環境設定"],
+    "tab_more": ["Advanced Tools  ›", "Mais Ferramentas  ›", "Mais Ferramentas  ›", "Más Herramientas  ›", "Инструменты  ›", "高度なツール  ›"],
+    "tab_patcher": ["16:9 & NTSC Patcher", "Patcher 16:9 & NTSC", "Patcher 16:9 & NTSC", "Parche 16:9 y NTSC", "Патчер 16:9 и NTSC", "16:9・NTSCパッチ"],
+    "tab_cht": ["Cheats (.CHT)", "Cheats (.CHT)", "Cheats (.CHT)", "Cheats (.CHT)", "Читы (.CHT)", "チート管理 (.CHT)"],
+    "tab_apa": ["APA HDD Explorer", "Explorador HDD APA", "Explorador HDD APA", "Explorador HDD APA", "Проводник APA HDD", "APA HDD管理"],
 
-    # Botões Gerais
-    "btn_back": ["◀  BACK TO MAIN", "◀  VOLTAR AO INÍCIO", "◀  VOLTAR AO INÍCIO", "◀  VOLVER AL INICIO", "◀  НАЗАД В МЕНЮ", "◀  メインに戻る"],
-    "btn_select": ["SELECT", "SELECIONAR", "SELECIONAR", "SELECCIONAR", "ВЫБРАТЬ", "選択"],
-    "btn_browse": ["BROWSE", "PROCURAR", "PROCURAR", "EXAMINAR", "ОБЗОР", "参照"],
-    "btn_cancel": ["CANCEL", "CANCELAR", "CANCELAR", "CANCELAR", "ОТМЕНА", "キャンセル"],
-    "btn_close": ["CLOSE", "FECHAR", "FECHAR", "CERRAR", "ЗАКРЫТЬ", "閉じる"],
-    "btn_refresh": ["REFRESH", "ATUALIZAR", "ATUALIZAR", "ACTUALIZAR", "ОБНОВИТЬ", "更新"],
-    "btn_save": ["SAVE", "SALVAR", "GUARDAR", "GUARDAR", "СОХРАНИТЬ", "保存"],
-    "btn_open_folder": ["OPEN FOLDER", "ABRIR PASTA", "ABRIR PASTA", "ABRIR CARPETA", "ОТКРЫТЬ ПАПКУ", "フォルダを開く"],
+    "btn_back": ["‹  Main Menu", "‹  Menu Principal", "‹  Menu Principal", "‹  Menú Principal", "‹  Главное меню", "‹  メインメニュー"],
+    "btn_select": ["Select...", "Selecionar...", "Selecionar...", "Seleccionar...", "Выбрать...", "選択..."],
+    "btn_browse": ["Browse...", "Procurar...", "Procurar...", "Examinar...", "Обзор...", "参照..."],
+    "btn_cancel": ["Cancel", "Cancelar", "Cancelar", "Cancelar", "Отмена", "キャンセル"],
+    "btn_close": ["Close", "Fechar", "Fechar", "Cerrar", "Закрыть", "閉じる"],
+    "btn_refresh": ["Refresh", "Atualizar", "Atualizar", "Actualizar", "Обновить", "更新"],
+    "btn_save": ["Save", "Salvar", "Guardar", "Guardar", "Сохранить", "保存"],
+    "btn_open_folder": ["Open Folder", "Abrir Pasta", "Abrir Pasta", "Abrir Carpeta", "Открыть папку", "フォルダを開く"],
     "confirm": ["Confirm", "Confirmar", "Confirmar", "Confirmar", "Подтверждение", "確認"],
     "success": ["Success", "Sucesso", "Sucesso", "Éxito", "Успешно", "成功"],
     "error": ["Error", "Erro", "Erro", "Error", "Ошибка", "エラー"],
@@ -334,7 +321,6 @@ TRANSLATIONS = {
     "batch_done_title": ["Batch Complete", "Fila Finalizada", "Fila Finalizada", "Cola Completada", "Очередь завершена", "一括処理完了"],
     "batch_done_msg": ["All queued games have been processed!", "Todos os jogos da fila foram processados!", "Todos os jogos da fila foram processados!", "¡Todos los juegos han sido procesados!", "Все игры из очереди успешно обработаны!", "キュー内のすべてのゲームが処理されました！"],
 
-    # USB Manager & Otimizador Anti-Tela Preta (Feature 1)
     "usb_sub": ["Manage OPL folder structure, verify MD5/SHA-1 hashes, and fix USB game fragmentation.", "Gerencie pastas do OPL, verifique integridade MD5/SHA-1 e corrija fragmentação (Anti-Tela Preta).", "Gira pastas do OPL, verifique hashes MD5/SHA-1 e corrija a fragmentação USB (Anti-Ecrã Preto).", "Gestiona carpetas OPL, verifica hashes y repara la fragmentación USB (Anti-Pantalla Negra).", "Структура папок OPL, проверка MD5/SHA-1 и дефрагментация игр (защита от черного экрана).", "OPLフォルダ管理、ハッシュ検証、USB断片化の解消（ブラックスクリーン対策）。"],
     "usb_mode_drives": ["OPL Drives & Folders", "Unidades & Estrutura OPL", "Unidades & Estrutura OPL", "Unidades y Carpetas OPL", "Диски и папки OPL", "ドライブ＆OPL構造"],
     "usb_mode_defrag": ["Anti-Black Screen (Defrag & Hash)", "Anti-Tela Preta (Fragmentação & Hash)", "Anti-Ecrã Preto (Fragmentação & Hash)", "Anti-Pantalla Negra (Defrag y Hash)", "Дефрагментация и Хеш", "断片化チェック＆最適化"],
@@ -351,7 +337,6 @@ TRANSLATIONS = {
     "defrag_empty": ["Select a USB drive or OPL folder and click Scan to inspect game extents.", "Selecione o pendrive/pasta OPL acima e clique em Analisar Fragmentação.", "Selecione a pen USB/pasta OPL acima e clique em Analisar Fragmentação.", "Selecciona la unidad USB y haz clic en Analizar Fragmentación.", "Выберите USB-диск выше и нажмите Проверить фрагментацию.", "USBドライブを選択して「断片化をスキャン」をクリックしてください。"],
     "defrag_done": ["Optimization finished! Contiguous clusters rewritten.", "Otimização concluída! Arquivo regravado em blocos contínuos.", "Otimização concluída! Ficheiro regravado em blocos contínuos.", "¡Optimización completada en bloques contiguos!", "Оптимизация завершена! Кластеры перезаписаны последовательно.", "最適化が完了しました！連続クラスタとして再配置されました。"],
 
-    # Editor de Compatibilidade & Modos do OPL (Feature 2)
     "opl_cfg_sub": ["Configure per-game OPL Compatibility Modes (1–6), DMA, GSM HD Upscaling, and Widescreen.", "Configure Modos de Compatibilidade (1 a 6), DMA, GSM (480p/720p/1080i) e Widescreen por jogo.", "Configure Modos de Compatibilidade (1 a 6), DMA, GSM (480p/720p/1080i) e Widescreen por jogo.", "Configura Modos OPL (1 a 6), DMA, GSM HD y Widescreen para cada juego.", "Настройка режимов совместимости OPL (1–6), DMA, GSM и широкоэкранного режима.", "ゲーム別のOPL互換モード(1〜6)、DMA、GSM解像度、ワイド画面を設定します。"],
     "opl_target_root": ["OPL Drive / Folder:", "Pendrive / Pasta do OPL:", "Pen USB / Pasta do OPL:", "Unidad / Carpeta OPL:", "Диск / Папка OPL:", "OPLドライブ / フォルダ:"],
     "opl_game_sel": ["Detected Game:", "Jogo Detectado:", "Jogo Detetado:", "Juego Detectado:", "Обнаруженная игра:", "対象ゲーム:"],
@@ -372,7 +357,6 @@ TRANSLATIONS = {
     "opl_load_btn": ["LOAD EXISTING .CFG", "CARREGAR .CFG", "CARREGAR .CFG", "CARGAR .CFG", "ЗАГРУЗИТЬ .CFG", "既存.CFG読込"],
     "opl_save_btn": ["SAVE GAME .CFG TO OPL", "SALVAR .CFG NO OPL", "GUARDAR .CFG NO OPL", "GUARDAR .CFG EN OPL", "СОХРАНИТЬ .CFG В OPL", "OPL用.CFGを保存"],
 
-    # PS1 POPStarter (.BIN/.CUE -> .VCD em Downloads) (Feature 3)
     "pops_sub": ["Converts PS1 .CUE/.BIN discs into POPStarter .VCD format and saves directly to your Downloads folder.", "Converte jogos de PS1 (.BIN/.CUE) para o formato .VCD do POPStarter e salva direto na sua pasta Downloads.", "Converte jogos PS1 (.BIN/.CUE) para o formato .VCD do POPStarter e guarda na sua pasta Transferências/Downloads.", "Convierte juegos de PS1 (.BIN/.CUE) a formato .VCD de POPStarter y lo guarda en tu carpeta Descargas.", "Конвертирует диски PS1 (.BIN/.CUE) в формат .VCD (POPStarter) и сохраняет прямо в папку Загрузки.", "PS1の.BIN/.CUEイメージをPOPStarter用.VCDに変換し、ダウンロードフォルダへ直接保存します。"],
     "pops_src": ["Select PS1 .CUE or .BIN Image:", "Selecione o arquivo .CUE ou .BIN de PS1:", "Selecione o ficheiro .CUE ou .BIN de PS1:", "Selecciona imagen .CUE o .BIN de PS1:", "Выберите образ PS1 (.CUE или .BIN):", "PS1の.CUEまたは.BINファイルを選択:"],
     "pops_name": ["Output .VCD Filename (saved in Downloads):", "Nome do arquivo .VCD (será salvo em Downloads):", "Nome do ficheiro .VCD (guardado em Downloads):", "Nombre del archivo .VCD (en Descargas):", "Имя файла .VCD (в папку Загрузки):", "出力.VCDファイル名（Downloadsに保存）:"],
@@ -380,7 +364,6 @@ TRANSLATIONS = {
     "pops_btn": ["CONVERT TO .VCD IN DOWNLOADS", "CONVERTER PARA .VCD EM DOWNLOADS", "CONVERTER PARA .VCD EM DOWNLOADS", "CONVERTIR A .VCD EN DESCARGAS", "КОНВЕРТИРОВАТЬ В .VCD (ЗАГРУЗКИ)", ".VCDに変換してDownloadsへ保存"],
     "pops_done": ["PS1 .VCD created in your Downloads folder!", "Arquivo .VCD criado com sucesso na sua pasta Downloads!", "Ficheiro .VCD criado com sucesso na sua pasta Downloads!", "¡Archivo .VCD creado en tu carpeta Descargas!", "Файл .VCD успешно создан в папке Загрузки!", "Downloadsフォルダに.VCDファイルを作成しました！"],
 
-    # Patcher Permanente Widescreen 16:9 & PAL -> NTSC (Feature 4b)
     "patch_sub": ["Apply permanent 16:9 Widescreen (.pnach or auto), PAL 50Hz ➔ NTSC 60Hz video fix, IPS patches, and ESR unlock.", "Aplique Widescreen 16:9 definitivo, conversão PAL (50Hz) ➔ NTSC (60Hz), traduções IPS e desbloqueio ESR.", "Aplique Widescreen 16:9 definitivo, conversão PAL (50Hz) ➔ NTSC (60Hz), patches IPS e desbloqueio ESR.", "Aplica Widescreen 16:9 permanente, conversión PAL ➔ NTSC 60Hz, parches IPS y desbloqueo ESR.", "Постоянный патч 16:9 Widescreen, конвертер PAL ➔ NTSC 60 Гц, IPS патчи и снятие защиты ESR.", "恒久的な16:9ワイド化、PAL➔NTSC(60Hz)変換、IPSパッチ、ESRリージョン解除をISOへ直接適用します。"],
     "patch_iso": ["1. Source PS2 ISO Image:", "1. Imagem ISO Original de PS2:", "1. Imagem ISO Original de PS2:", "1. Imagen ISO Original de PS2:", "1. Исходный образ ISO PS2:", "1. 元のPS2 ISOイメージ:"],
     "patch_out": ["2. Output Patched ISO:", "2. Salvar Nova ISO Modificada Como:", "2. Guardar Nova ISO Modificada Como:", "2. Guardar ISO Modificada Como:", "2. Куда сохранить новый ISO:", "2. パッチ適用後のISO保存先:"],
@@ -391,12 +374,11 @@ TRANSLATIONS = {
     "patch_btn": ["BUILD PATCHED ISO", "GERAR ISO MODIFICADA", "GERAR ISO MODIFICADA", "GENERAR ISO PARCHEADA", "СОЗДАТЬ ПРОПАТЧЕННЫЙ ISO", "パッチ適用ISOを生成"],
     "patch_success": ["ISO patched successfully!", "ISO modificada com sucesso!", "ISO modificada com sucesso!", "¡ISO parcheada con éxito!", "Образ ISO успешно пропатчен!", "ISOへのパッチ適用が完了しました！"],
 
-    # Art Scraper 2.0 - Kit Completo (Feature 5)
-    "art_title": ["OPL ART SCRAPER 2.0", "BAIXADOR DE ARTES DO OPL 2.0", "DESCARREGADOR DE ARTES OPL 2.0", "DESCARGADOR DE ARTES OPL 2.0", "ЗАГРУЗЧИК ОБЛОЖЕК OPL 2.0", "OPLアートダウンローダー 2.0"],
+    "art_title": ["OPL Artwork Downloader", "Capas & Artes do OPL", "Capas & Artes do OPL", "Carátulas y Artes OPL", "Загрузчик графики OPL", "OPLアートダウンローダー"],
     "art_desc": ["Download full OPL art kits (Front/Back Cover, Disc, Background, Screenshot, Logo) with live preview.", "Baixe o kit completo de artes do OPL (Capa, Verso, Disco, Fundo, Print e Logo) com prévia visual.", "Descarregue o kit completo de artes do OPL (Capa, Verso, Disco, Fundo, Captura e Logo) com pré-visualização.", "Descarga el kit completo de artes OPL (Carátula, Reverso, Disco, Fondo, Captura, Logo) con vista previa.", "Полный набор графики OPL (обложки, диск, фон, скриншот, логотип) с предпросмотром.", "OPL用フルアートキット（表紙・裏面・ディスク・背景・スクショ・ロゴ）を一括取得＆プレビュー。"],
-    "art_scan": ["1. SCAN GAMES", "1. ESCANEAR JOGOS", "1. VERIFICAR JOGOS", "1. ESCANEAR JUEGOS", "1. СКАНИРОВАТЬ ИГРЫ", "1. ゲーム検出"],
-    "art_dl": ["2. DOWNLOAD SELECTED ARTS", "2. BAIXAR KIT DE ARTES", "2. DESCARREGAR ARTES", "2. DESCARGAR KIT DE ARTES", "2. СКАЧАТЬ ВЫБРАННЫЕ АРТЫ", "2. 選択アートを一括取得"],
-    "art_preview_hdr": ["LIVE ARTWORK PREVIEW", "PRÉ-VISUALIZAÇÃO DAS ARTES", "PRÉ-VISUALIZAÇÃO DAS ARTES", "VISTA PREVIA DE ARTES", "ПРЕДПРОСМОТР ГРАФИКИ", "アートワーク・プレビュー"],
+    "art_scan": ["1. Scan Games", "1. Escanear Jogos", "1. Verificar Jogos", "1. Escanear Juegos", "1. Сканировать игры", "1. ゲーム検出"],
+    "art_dl": ["2. Download Selected Arts", "2. Baixar Kit de Artes", "2. Descarregar Artes", "2. Descargar Kit de Artes", "2. Скачать выбранные арты", "2. 選択アートを一括取得"],
+    "art_preview_hdr": ["Artwork Preview", "Pré-visualização das Artes", "Pré-visualização das Artes", "Vista Previa de Artes", "Предпросмотр графики", "アートワーク・プレビュー"],
     "art_cov": ["Front Cover (_COV)", "Capa Frontal (_COV)", "Capa Frontal (_COV)", "Portada (_COV)", "Обложка (_COV)", "表面カバー (_COV)"],
     "art_cov2": ["Back Cover (_COV2)", "Capa Traseira (_COV2)", "Capa Traseira (_COV2)", "Contraportada (_COV2)", "Задняя обложка (_COV2)", "裏面カバー (_COV2)"],
     "art_disc": ["Disc Icon (_DISC)", "Disco / Mídia (_DISC)", "Disco / Multimédia (_DISC)", "Disco (_DISC)", "Диск (_DISC)", "ディスク画像 (_DISC)"],
@@ -406,7 +388,6 @@ TRANSLATIONS = {
     "art_no_img": ["No local image yet", "Sem imagem local", "Sem imagem local", "Sin imagen local", "Нет изображения", "画像なし"],
     "art_done": ["Artwork kit download completed!", "Download do kit de artes concluído!", "Descarregamento do kit de artes concluído!", "¡Descarga de artes completada!", "Загрузка графики завершена!", "アートキットのダウンロードが完了しました！"],
 
-    # Memory Card Manager & Converter (Feature 6)
     "mc_sub": ["Manage PS2 saves (.psu import/export) and convert between PCSX2 (.ps2 ECC) and OPL VMC (.bin).", "Gerencie saves de PS2 (.psu) e converta cartões entre PCSX2 (.ps2 com ECC) e VMC do OPL (.bin).", "Gira gravações PS2 (.psu) e converta cartões entre PCSX2 (.ps2 com ECC) e VMC do OPL (.bin).", "Gestiona partidas PS2 (.psu) y convierte tarjetas entre PCSX2 (.ps2) y VMC de OPL (.bin).", "Управление сохранениями PS2 (.psu) и конвертация карт между PCSX2 (.ps2) и OPL VMC (.bin).", "PS2セーブデータ(.psu)の管理と、PCSX2(.ps2)⇄OPL VMC(.bin)の相互変換・新規作成。"],
     "mc_mode_exp": ["Save Explorer (.ps2 / .bin)", "Explorador de Saves (.ps2 / .bin)", "Explorador de Saves (.ps2 / .bin)", "Explorador de Saves (.ps2 / .bin)", "Проводник сохранений", "セーブデータ管理"],
     "mc_mode_conv": ["Converter & VMC Creator", "Conversor & Criador de VMC", "Conversor & Criador de VMC", "Conversor y Creador VMC", "Конвертер и создание VMC", "変換＆VMC新規作成"],
@@ -515,7 +496,6 @@ TRANSLATIONS = {
     "app_btn": ["INSTALL HOMEBREW TO OPL APPS", "INSTALAR APLICATIVO NO OPL", "INSTALAR APLICAÇÃO NO OPL", "INSTALAR EN MENÚ APPS", "УСТАНОВИТЬ В OPL APPS", "OPLのAPPSへインストール"],
     "app_succ": ["Homebrew installed successfully!", "Aplicativo instalado com sucesso!", "Aplicação instalada com sucesso!", "¡Instalado con éxito!", "Приложение успешно установлено!", "正常にインストールされました！"],
 
-    # Configurações (com Modo Batata, Som de Aba e Variações de Animação!)
     "set_sub": ["Customize theme, language, audio channels, animation style, and Potato Mode performance.", "Personalize tema, idioma, canais de áudio, estilo de animação e desempenho do Modo Batata.", "Personalize tema, idioma, canais de áudio, estilo de animação e desempenho do Modo Batata.", "Personaliza tema, idioma, canales de audio, estilo de animación y Modo Patata.", "Настройте тему, язык, звуковые эффекты, стиль анимации и Режим Картошки.", "テーマ、言語、効果音・タブ切替音、アニメーション種類、ポテトモードを設定します。"],
     "set_app": ["APPEARANCE & LANGUAGE", "APARÊNCIA, TEMA & IDIOMA", "APARÊNCIA, TEMA & IDIOMA", "APARIENCIA E IDIOMA", "ВНЕШНИЙ ВИД И ЯЗЫК", "外観・テーマ・言語"],
     "set_theme": ["INTERFACE THEME", "TEMA VISUAL", "TEMA VISUAL", "TEMA DE LA INTERFAZ", "ТЕМА ИНТЕРФЕЙСА", "インターフェーステーマ"],
@@ -529,15 +509,15 @@ TRANSLATIONS = {
     "set_tab_snd": ["Play sound when switching tabs", "Tocar som ao mudar de aba", "Tocar som ao mudar de separador", "Sonido al cambiar de pestaña", "Звук при переключении вкладок", "タブ切り替え時の効果音を鳴らす"],
     "set_bgm": ["Background ambience music", "Música ambiente de fundo", "Música ambiente de fundo", "Música ambiental de fondo", "Фоновая музыка", "BGM（環境音楽）を再生"],
     "set_anim": ["Smooth interface transitions", "Animações suaves na interface", "Animações suaves na interface", "Animaciones suaves", "Плавные анимации интерфейса", "スムーズな画面アニメーション"],
-    "set_potato": ["🥔 Potato Mode (Ultra Low-Spec / Max FPS)", "🥔 Modo Batata (PC Fraco / Desempenho Máximo)", "🥔 Modo Batata (PC Fraco / Desempenho Máximo)", "🥔 Modo Patata (PC Bajo Recursos / Máx FPS)", "🥔 Режим Картошки (Слабый ПК / Макс. скорость)", "🥔 ポテトモード（超軽量・低スペックPC向け）"],
-    "set_potato_badge": ["🥔 POTATO MODE ACTIVE", "🥔 MODO BATATA ATIVO", "🥔 MODO BATATA ATIVO", "🥔 MODO PATATA ACTIVO", "🥔 РЕЖИМ КАРТОШКИ", "🥔 ポテトモード有効"],
-    "set_lang": ["LANGUAGE / IDIOMA", "IDIOMA DO SISTEMA", "IDIOMA DO SISTEMA", "IDIOMA DEL SISTEMA", "ЯЗЫК СИСТЕМЫ", "表示言語"],
-    "set_rate": ["⭐ RATE PROJECT", "⭐ AVALIAR O PS2MANAGER", "⭐ AVALIAR O PS2MANAGER", "⭐ CALIFICAR PROYECTO", "⭐ ОЦЕНИТЬ ПРОЕКТ", "⭐ プロジェクトを評価"],
-    "dev_tools": ["SYSTEM & DIAGNOSTICS", "SISTEMA, HISTÓRICO & DIAGNÓSTICO", "SISTEMA, HISTÓRICO & DIAGNÓSTICO", "SISTEMA Y DIAGNÓSTICO", "СИСТЕМА И ДИАГНОСТИКА", "システム＆診断ツール"],
+    "set_potato": ["Potato Mode (Low-Spec / Max FPS)", "Modo Batata (PC Fraco / Desempenho Máximo)", "Modo Batata (PC Fraco / Desempenho Máximo)", "Modo Patata (PC Bajo Recursos / Máx FPS)", "Режим Картошки (Слабый ПК / Макс. скорость)", "ポテトモード（超軽量・低スペックPC向け）"],
+    "set_potato_badge": ["POTATO MODE ACTIVE", "MODO BATATA ATIVO", "MODO BATATA ATIVO", "MODO PATATA ACTIVO", "РЕЖИМ КАРТОШКИ", "ポテトモード有効"],
+    "set_lang": ["Language", "Idioma do Sistema", "Idioma do Sistema", "Idioma del Sistema", "Язык системы", "表示言語"],
+    "set_rate": ["Rate Project", "Avaliar o PS2Manager", "Avaliar o PS2Manager", "Calificar Proyecto", "Оценить проект", "プロジェクトを評価"],
+    "dev_tools": ["System & Diagnostics", "Sistema, Histórico & Diagnóstico", "Sistema, Histórico & Diagnóstico", "Sistema y Diagnóstico", "Система и диагностика", "システム＆診断ツール"],
     "dev_apa_sim": ["Create Test APA HDD Image (.IMG)", "Gerar Imagem APA de Teste (.IMG)", "Gerar Imagem APA de Teste (.IMG)", "Crear Imagen APA de Prueba", "Создать тестовый образ APA (.IMG)", "テスト用APA HDDイメージ生成"],
-    "set_log": ["EXPORT DIAGNOSTIC REPORT", "EXPORTAR RELATÓRIO DE DIAGNÓSTICO", "EXPORTAR RELATÓRIO DE DIAGNÓSTICO", "EXPORTAR REPORTE DE LOG", "ЭКСПОРТИРОВАТЬ ОТЧЕТ", "診断ログレポートを出力"],
-    "ver_btn": ["VERSION ROLLBACK", "REVERTER VERSÃO (/VER)", "REVERTER VERSÃO (/VER)", "VOLVER A VERSIÓN PREVIA", "ОТКАТ ВЕРСИИ", "以前のバージョンを起動"],
-    "roadmap_btn": ["ROADMAP & UPDATES TIMELINE", "LINHA DO TEMPO DE VERSÕES", "LINHA DO TEMPO DE VERSÕES", "CRONOGRAMA DE VERSIONES", "ТАЙМЛАЙН ОБНОВЛЕНИЙ", "アップデート履歴＆ロードマップ"],
+    "set_log": ["Export Diagnostic Log", "Exportar Relatório de Diagnóstico", "Exportar Relatório de Diagnóstico", "Exportar Reporte de Log", "Экспортировать отчет", "診断ログレポートを出力"],
+    "ver_btn": ["Version Rollback (/VER)", "Versões Anteriores (/VER)", "Versões Anteriores (/VER)", "Volver a Versión Previa", "Откат версии (/VER)", "以前のバージョンを起動"],
+    "roadmap_btn": ["Release History & Changelog", "Histórico de Versões", "Histórico de Versões", "Historial de Versiones", "История обновлений", "アップデート履歴"],
 
     # Roadmap
     "roadmap_title": ["UPDATE ROADMAP & HISTORY", "LINHA DO TEMPO & HISTÓRICO", "HISTÓRICO & ROADMAP", "HISTORIAL Y CRONOGRAMA", "ИСТОРИЯ И ПЛАНЫ ОБНОВЛЕНИЙ", "アップデート履歴とロードマップ"],
@@ -547,7 +527,7 @@ TRANSLATIONS = {
     "roadmap_cur": ["CURRENT VERSION", "VERSÃO ATUAL", "VERSÃO ATUAL", "VERSIÓN ACTUAL", "ТЕКУЩАЯ ВЕРСИЯ", "現在のバージョン"],
 
     # Setup inicial
-    "setup_welcome": ["Welcome to PS2Manager V1.08", "Bem-vindo ao PS2Manager V1.08", "Bem-vindo ao PS2Manager V1.08", "Bienvenido a PS2Manager V1.08", "Добро пожаловать в PS2Manager V1.08", "PS2Manager V1.08へようこそ"],
+    "setup_welcome": ["Welcome to PS2Manager V1.9", "Bem-vindo ao PS2Manager V1.9", "Bem-vindo ao PS2Manager V1.9", "Bienvenido a PS2Manager V1.9", "Добро пожаловать в PS2Manager V1.9", "PS2Manager V1.9へようこそ"],
     "setup_continue": ["CONTINUE", "CONTINUAR", "CONTINUAR", "CONTINUAR", "ПРОДОЛЖИТЬ", "次へ進む"],
     "setup_lang": ["Select your language:", "Selecione o seu idioma:", "Selecione o seu idioma:", "Selecciona tu idioma:", "Выберите ваш язык:", "言語を選択してください:"],
     "setup_model": ["Select your PS2 model:", "Qual o modelo do seu PS2?", "Qual o modelo da sua PS2?", "¿Cuál es el modelo de tu PS2?", "Модель вашей PS2:", "PS2本体の型番:"],
@@ -562,6 +542,14 @@ TRANSLATIONS = {
         "¡Operación en curso! Cerrar ahora podría dañar tus archivos.",
         "Идет запись файлов! Закрытие программы может повредить данные.",
         "ディスク書き込み処理中です！今閉じるとファイルが破損する恐れがあります。"
+    ],
+    "msg_download_warn": [
+        "A download is in progress, closing PS2Manager may corrupt this file.",
+        "Um download está em progresso, fechando o PS2Manager pode corromper esse arquivo.",
+        "Um download está em progresso, fechar o PS2Manager pode corromper esse ficheiro.",
+        "Hay una descarga en progreso, cerrar PS2Manager puede corromper este archivo.",
+        "Идет загрузка файла, закрытие PS2Manager может повредить этот файл.",
+        "ダウンロードが進行中です。PS2Managerを閉じるとファイルが破損する可能性があります。"
     ],
     "msg_warned": [
         "I tried to warn you.",
@@ -583,12 +571,72 @@ TRANSLATIONS = {
     "recovery_msg": ["Interrupted file transfer detected from a previous session!\nDo you want to open the queue?", "Transferência interrompida anteriormente detectada!\nDeseja abrir a área de instalação?", "Transferência interrompida anteriormente detetada!\nDeseja abrir a área de instalação?", "¡Se detectó una transferencia interrumpida anterior!\n¿Desea revisar?", "Обнаружена прерванная передача файлов!\nОткрыть установщик?", "以前の中断されたファイル転送が検出されました！\nインストール画面を開きますか？"],
     "iso_files": ["PS2 Game Images", "Jogos de PS2 (*.iso *.zso *.bin)", "Jogos de PS2 (*.iso *.zso *.bin)", "Juegos de PS2 (*.iso *.zso *.bin)", "Образы PS2 (*.iso *.zso *.bin)", "PS2イメージ (*.iso *.zso *.bin)"],
     "news_btn_update": ["Update", "Fazer Update", "Fazer Update", "Actualizar", "Обновить", "アップデート"],
-    "set_bg_title": ["CUSTOM BACKGROUND, TRANSPARENCY & BLUR", "PERSONALIZAR FUNDO, TRANSPARÊNCIA & BORRÃO", "PERSONALIZAR FUNDO, TRANSPARÊNCIA & DESFOQUE", "FONDO PERSONALIZADO, TRANSPARENCIA Y DESENFOQUE", "ФОН, ПРОЗРАЧНОСТЬ И РАЗМЫТИЕ", "カスタム背景・透明度・ぼかし設定"],
-    "set_bg_img": ["🖼 Background Image", "🖼 Imagem de Fundo", "🖼 Imagem de Fundo", "🖼 Imagen de Fondo", "🖼 Фоновое фото", "🖼 背景画像を選択"],
-    "set_bg_col": ["🎨 Background Color", "🎨 Cor do Fundo", "🎨 Cor do Fundo", "🎨 Color de Fondo", "🎨 Цвет фона", "🎨 背景色を選択"],
-    "set_bg_reset": ["↺ Reset", "↺ Padrão", "↺ Padrão", "↺ Restablecer", "↺ Сброс", "↺ リセット"],
-    "set_bg_transp": ["Global Background Transparency", "Transparência do Fundo", "Transparência do Fundo", "Transparencia del Fondo", "Прозрачность фона", "全体の背景透明度"],
-    "set_bg_blur": ["Background Frosted Blur", "Borrão do Fundo (Blur)", "Desfoque do Fundo (Blur)", "Desenfoque del Fondo (Blur)", "Размытие фона (Blur)", "背景のぼかし (Blur)"]
+    "set_bg_title": ["Background & Window Appearance", "Plano de Fundo & Transparência", "Plano de Fundo & Transparência", "Fondo y Transparencia", "Фон и прозрачность", "背景・透明度・ぼかし設定"],
+    "set_bg_img": ["Select Image...", "Escolher Imagem...", "Escolher Imagem...", "Elegir Imagen...", "Выбрать фото...", "背景画像を選択..."],
+    "set_bg_col": ["Solid Color...", "Cor Sólida...", "Cor Sólida...", "Color Sólido...", "Цвет фона...", "背景色を選択..."],
+    "set_bg_reset": ["Reset", "Padrão", "Padrão", "Restablecer", "Сброс", "リセット"],
+    "set_bg_transp": ["Window Opacity / Transparency", "Transparência da Janela", "Transparência da Janela", "Transparencia de Ventana", "Прозрачность окна", "ウィンドウの透明度"],
+    "set_bg_blur": ["Backdrop Blur", "Desfoque do Fundo (Blur)", "Desfoque do Fundo (Blur)", "Desenfoque del Fondo", "Размытие фона", "背景のぼかし"],
+
+    # Download de ISOs (Mini Navegador restrito ao romsfun.com)
+    "dl_sub": [
+        "Browse and download PS2 ISO games directly from romsfun.com.",
+        "Navegue e baixe jogos ISO de PS2 diretamente pelo romsfun.com.",
+        "Navegue e descarregue jogos ISO de PS2 diretamente em romsfun.com.",
+        "Explora y descarga juegos ISO de PS2 directamente desde romsfun.com.",
+        "Скачивайте образы PS2 ISO напрямую с romsfun.com.",
+        "romsfun.comからPS2のISOゲームを直接検索・ダウンロードします。"
+    ],
+    "dl_go": ["Go", "Ir", "Ir", "Ir", "Перейти", "移動"],
+    "dl_open_downloads": ["Downloads Folder", "Pasta Downloads", "Pasta Transferências", "Carpeta Descargas", "Папка Загрузки", "ダウンロードフォルダ"],
+    "dl_loading": ["Loading romsfun.com...", "Carregando romsfun.com...", "A carregar romsfun.com...", "Cargando romsfun.com...", "Загрузка romsfun.com...", "romsfun.comを読み込み中..."],
+    "dl_downloading": ["Downloading:", "Baixando:", "A transferir:", "Descargando:", "Загрузка:", "ダウンロード中:"],
+    "dl_finished": ["Download finished!", "Download concluído!", "Transferência concluída!", "¡Descarga completada!", "Загрузка завершена!", "ダウンロード完了！"],
+    "dl_smart_msg": [
+        "Think you're clever, huh?",
+        "Você se acha esperto né?",
+        "Achas-te esperto, não é?",
+        "¿Te crees muy listo, no?",
+        "Думаешь, самый умный, да?",
+        "賢いと思ってるんだろう？"
+    ],
+
+    # Privacidade & Telemetria
+    "set_priv_hdr": ["PRIVACY & TELEMETRY", "PRIVACIDADE & TELEMETRIA", "PRIVACIDADE & TELEMETRIA", "PRIVACIDAD Y TELEMETRÍA", "КОНФИДЕНЦИАЛЬНОСТЬ И ТЕЛЕМЕТРИЯ", "プライバシーと利用統計"],
+    "set_priv_main": [
+        "I don't want to send which features I'm using or what I'm doing.",
+        "Não quero enviar quais funções estou usando ou o que estou fazendo.",
+        "Não quero enviar quais funções estou a usar ou o que estou a fazer.",
+        "No quiero enviar qué funciones estoy usando ni lo que estoy haciendo.",
+        "Я не хочу отправлять данные о том, какие функции я использую.",
+        "使用中の機能や操作内容を送信したくない。"
+    ],
+    "set_priv_sub": [
+        "Send very little information (only accessed features and time in PS2Manager)",
+        "Enviar bem poucas informações (somente funções acessadas e tempo no PS2Manager)",
+        "Enviar muito poucas informações (apenas funções acedidas e tempo no PS2Manager)",
+        "Enviar muy poca información (solo funciones usadas y tiempo en PS2Manager)",
+        "Отправлять минимум данных (только открытые функции и время в PS2Manager)",
+        "最小限の情報のみ送信（開いた機能と使用時間のみ）"
+    ],
+    "priv_modal_title": ["Are you sure?", "Tem certeza?", "Tem a certeza?", "¿Estás seguro?", "Вы уверены?", "本当によろしいですか？"],
+    "priv_modal_body": [
+        "Are you sure? Keeping this enabled does not expose your location or IP; the only things it shows are which features you used and how long PS2Manager stayed open on your PC, along with some other information. If you don't want it to send literally everything about what you do in PS2Manager, here is a sub-option to send very little information: with this option enabled, only the features you enter and the time you spend in PS2Manager remain available.",
+        "Tem certeza? Deixar isso habilitado não expõe sua localização ou IP, as únicas coisas que mostra é quais funções você usou e quanto tempo o PS2Manager ficou aberto dentro do seu PC, além de algumas outras informações. Se você não quer que envie literalmente tudo sobre o que você faz no PS2Manager, aqui está uma sub-opção de enviar bem poucas informações: com essa opção habilitada, somente as funções que você entra e o tempo que você passa no PS2Manager ficam disponíveis.",
+        "Tem a certeza? Deixar isto ativado não expõe a sua localização ou IP, as únicas coisas que mostra é quais funções usou e quanto tempo o PS2Manager ficou aberto dentro do seu PC, além de algumas outras informações. Se não quer que envie literalmente tudo sobre o que faz no PS2Manager, aqui está uma sub-opção de enviar muito poucas informações: com esta opção ativada, somente as funções em que entra e o tempo que passa no PS2Manager ficam disponíveis.",
+        "¿Estás seguro? Dejar esto habilitado no expone tu ubicación ni tu IP; lo único que muestra es qué funciones usaste y cuánto tiempo estuvo abierto PS2Manager dentro de tu PC, además de otras informaciones. Si no quieres que envíe literalmente todo sobre lo que haces en PS2Manager, aquí tienes una sub-opción para enviar muy poca información: con esta opción habilitada, solo quedan disponibles las funciones a las que entras y el tiempo que pasas en PS2Manager.",
+        "Вы уверены? Включение этой функции не раскрывает ваше местоположение или IP — отображаются только используемые функции, время работы PS2Manager на вашем ПК и базовая системная информация. Если вы не хотите отправлять всё, ниже есть под-опция для отправки минимума данных: будут доступны только открытые функции и время в PS2Manager.",
+        "本当によろしいですか？これを有効にしたままでも位置情報やIPアドレスは公開されません。表示されるのは、使用した機能とPCでPS2Managerを開いていた時間、その他の基本情報のみです。すべての操作情報を送りたくない場合は、下のサブオプションを有効にすると、開いた機能とPS2Managerの使用時間のみが送信されます。"
+    ],
+    "priv_btn_keep": ["Nah, never mind", "Nah, deixa pra la", "Nah, deixa para lá", "Nah, déjalo así", "Да ладно, оставить", "いや、このままでいい"],
+    "priv_btn_disable_all": [
+        "I want to disable this without enabling sub-options",
+        "Quero desativar isso sem ligar sub-escolhas",
+        "Quero desativar isto sem ligar sub-escolhas",
+        "Quiero desactivar esto sin activar sub-opciones",
+        "Отключить это без включения под-опций",
+        "サブオプションを有効にせず無効化する"
+    ]
 }
 
 
@@ -606,7 +654,7 @@ class DataManager:
             "ps2_type": "SLIM",
             "animations": True,
             "anim_style": "Slide",
-            "laptop_mode": False,  # Mantém a chave no JSON para compatibilidade; representa o Modo Batata!
+            "laptop_mode": False,
             "bgm_enabled": True,
             "last_cht_folder": "",
             "show_console": False,
@@ -614,7 +662,16 @@ class DataManager:
             "bg_transparency": 0,
             "bg_blur": 0,
             "custom_bg_color": "",
-            "custom_bg_image": ""
+            "custom_bg_image": "",
+            "telemetry_mode": "full",
+            "telemetry_install_id": "",
+            "telemetry_user_num": 0,
+            "telemetry_first_open": "",
+            "telemetry_first_open_ts": 0,
+            "telemetry_total_open_sec": 0,
+            "telemetry_sessions": 0,
+            "telemetry_tabs_time": {},
+            "telemetry_tabs_count": {}
         }
         self.library = []
         self.state = None
@@ -666,7 +723,6 @@ class ConfigManager:
         self._pal_key = None
 
     def is_potato(self):
-        """Retorna True se o Modo Batata estiver ativado."""
         return bool(self.data.get("laptop_mode", False))
 
     def apply_theme(self):
@@ -676,6 +732,62 @@ class ConfigManager:
             ctk.set_appearance_mode("light" if th == "Light" else "dark")
         else:
             ctk.set_appearance_mode("dark")
+        try:
+            bg = self.get_color("bg_main")
+            card = self.get_color("card_base")
+            hover = self.get_color("card_hover")
+            chip = self.get_color("chip_bg")
+            brd = self.get_color("border")
+            acc = self.get_color("accent")
+            acc_h = self.get_color("accent_hover")
+            txt = self.get_color("text_main")
+            mut = self.get_color("text_muted")
+            tm = ctk.ThemeManager.theme
+            if "CTkOptionMenu" in tm:
+                tm["CTkOptionMenu"]["fg_color"] = [chip, chip]
+                tm["CTkOptionMenu"]["button_color"] = [brd, brd]
+                tm["CTkOptionMenu"]["button_hover_color"] = [hover, hover]
+                tm["CTkOptionMenu"]["text_color"] = [txt, txt]
+                tm["CTkOptionMenu"]["text_color_disabled"] = [mut, mut]
+            if "CTkComboBox" in tm:
+                tm["CTkComboBox"]["fg_color"] = [bg, bg]
+                tm["CTkComboBox"]["border_color"] = [brd, brd]
+                tm["CTkComboBox"]["button_color"] = [chip, chip]
+                tm["CTkComboBox"]["button_hover_color"] = [hover, hover]
+                tm["CTkComboBox"]["text_color"] = [txt, txt]
+                tm["CTkComboBox"]["text_color_disabled"] = [mut, mut]
+            if "DropdownMenu" in tm:
+                tm["DropdownMenu"]["fg_color"] = [card, card]
+                tm["DropdownMenu"]["hover_color"] = [hover, hover]
+                tm["DropdownMenu"]["text_color"] = [txt, txt]
+            if "CTkEntry" in tm:
+                tm["CTkEntry"]["fg_color"] = [bg, bg]
+                tm["CTkEntry"]["border_color"] = [brd, brd]
+                tm["CTkEntry"]["text_color"] = [txt, txt]
+                tm["CTkEntry"]["placeholder_text_color"] = [mut, mut]
+            if "CTkScrollbar" in tm:
+                tm["CTkScrollbar"]["button_color"] = [brd, brd]
+                tm["CTkScrollbar"]["button_hover_color"] = [hover, hover]
+            if "CTkScrollableFrame" in tm:
+                tm["CTkScrollableFrame"]["label_fg_color"] = [chip, chip]
+            if "CTkSwitch" in tm:
+                tm["CTkSwitch"]["fg_color"] = [brd, brd]
+                tm["CTkSwitch"]["progress_color"] = [acc, acc]
+                tm["CTkSwitch"]["button_color"] = [txt, txt]
+                tm["CTkSwitch"]["button_hover_color"] = [txt, txt]
+                tm["CTkSwitch"]["text_color"] = [txt, txt]
+            if "CTkCheckBox" in tm:
+                tm["CTkCheckBox"]["fg_color"] = [acc, acc]
+                tm["CTkCheckBox"]["border_color"] = [brd, brd]
+                tm["CTkCheckBox"]["hover_color"] = [acc_h, acc_h]
+                tm["CTkCheckBox"]["text_color"] = [txt, txt]
+            if "CTkSlider" in tm:
+                tm["CTkSlider"]["fg_color"] = [brd, brd]
+                tm["CTkSlider"]["progress_color"] = [acc, acc]
+                tm["CTkSlider"]["button_color"] = [acc, acc]
+                tm["CTkSlider"]["button_hover_color"] = [acc_h, acc_h]
+        except Exception:
+            pass
 
     @staticmethod
     def _hex_rgb(h):
@@ -767,21 +879,13 @@ class ConfigManager:
         return self.get_color(hover_key)
 
     def get_radius(self, widget_type="default"):
-        # Modo Batata: 0 arredondamento em todos os widgets (renderização GDI reta ultra-rápida!)
         if self.is_potato():
             return 0
-        if widget_type == "button":
-            return 10
         if widget_type == "card":
-            return 14
-        if widget_type == "entry":
-            return 9
-        if widget_type == "chip":
             return 8
-        return 10
+        return 6
 
     def get_border_width(self):
-        # Modo Batata elimina bordas extras para reduzir camadas do Canvas pela metade
         return 0 if self.is_potato() else 1
 
 
@@ -812,7 +916,6 @@ def format_size(bytes_size):
 
 
 class TransferLockManager:
-    """Proteção ativa contra corrupção de arquivos usando o Python embutido."""
     _active_count = 0
     _lock_path = os.path.join(APP_DATA_DIR, "active_transfer.lock")
     _watchdog_proc = None
@@ -877,7 +980,6 @@ class TransferStateManager:
 
 
 class SoundManager:
-    """Gerenciador de Áudio corrigido: respeita mudo global, som de aba separado e Modo Batata."""
     def __init__(self):
         self.enabled = bool(cfg.data.get("sound_enabled", True))
         self.tab_sound_enabled = bool(cfg.data.get("tab_sound_enabled", True))
@@ -937,10 +1039,15 @@ class SoundManager:
     def _play_freq(self, freqs_durations):
         if not self.enabled or not SOUND_SUPPORT:
             return
-        threading.Thread(
-            target=lambda: [winsound.Beep(f, d) for f, d in freqs_durations],
-            daemon=True
-        ).start()
+
+        def _beep_seq():
+            for freq, dur in freqs_durations:
+                try:
+                    winsound.Beep(freq, dur)
+                except Exception:
+                    pass
+
+        threading.Thread(target=_beep_seq, daemon=True).start()
 
     def play_click(self):
         if not self.enabled:
@@ -1028,7 +1135,6 @@ class GameAnalyzer:
 
     @staticmethod
     def extract_game_id(file_path):
-        """Extrai o Game ID oficial limpo da imagem ISO/ZSO/BIN ou do nome do arquivo."""
         fname = os.path.basename(file_path)
         m_name = re.search(r'([Ss][LClc][UEPAKuepak][SMJAsmja][_\-]?\d{3}\.?\d{2})', fname)
         if m_name:
@@ -1094,7 +1200,6 @@ class LibraryManager:
         self.sync_drives(force=True)
 
     def sync_drives(self, force=False):
-        """Remove jogos fantasmas cujos arquivos foram apagados ou desconectados."""
         now = time.monotonic()
         if not force and (now - self._last_sync_ts) < 4.0:
             return
@@ -1112,7 +1217,6 @@ class LibraryManager:
         self.sync_drives(force=True)
 
     def scan_directory(self, folder_path):
-        """Escaneia recursivamente uma pasta por arquivos .iso, .zso e .bin de PS2."""
         if not folder_path or not os.path.exists(folder_path):
             return 0
         added = 0

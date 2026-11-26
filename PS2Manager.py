@@ -3,9 +3,12 @@ from __future__ import annotations
 import os
 import sys
 
-# Interceptador CLI ANTES da interface gráfica: garante que Watchdog e scripts
-# internos rodem 100% pelo Python EMBUTIDO dentro do PS2Manager (sem exigir Python no PC do usuário).
-if len(sys.argv) >= 2 and sys.argv[1] in ("--watchdog", "--run-script"):
+if len(sys.argv) >= 2 and sys.argv[1] in ("--watchdog", "--run-script", "--web-host"):
+    if sys.argv[1] == "--web-host" and len(sys.argv) >= 4:
+        from scripts.web_host import run_web_host_process
+        parent_pid = int(sys.argv[4]) if len(sys.argv) >= 5 else 0
+        run_web_host_process(int(sys.argv[2]), sys.argv[3], parent_pid)
+        sys.exit(0)
     from scripts.core_backend import run_watchdog_loop, run_internal_script
     if sys.argv[1] == "--watchdog" and len(sys.argv) >= 5:
         run_watchdog_loop(int(sys.argv[2]), sys.argv[3], sys.argv[4])
@@ -30,9 +33,16 @@ except Exception:
     _BG_PIL_OK = False
     _BG_RESAMPLE_BILINEAR = 2
 
-from scripts.core_backend import *
-from scripts.tool_workers import *
-from scripts.v108_workers import *
+from scripts.core_backend import (
+    APP_DATA_DIR, APP_NAME, APP_VERSION, THEMES,
+    cfg, db, format_size, sound_fx, sys_logger, t,
+    GameAnalyzer, LibraryManager, TransferLockManager
+)
+from scripts.tool_workers import (
+    APAManager, BatchInstallWorker, CloneWorker, DriveManager,
+    MigrationWorker, PhysicalDriveRipper, SingleInstallWorker,
+    USBUtilWorker, UsbDetector
+)
 from scripts.ui_pages import (
     apply_window_icon, NotificationPopup, HoverCard, PageHeader,
     create_segmented_tabs, UsbOptimizerPage, OplConfigPage,
@@ -40,72 +50,80 @@ from scripts.ui_pages import (
     IsoPatcherV2Page, IsoStudioPage
 )
 from scripts.ui_modals import (
-    SetupFrame, RemoteNoticeClient, NewsOverlayModal,
+    SetupFrame, RemoteNoticeClient, NewsOverlayModal, TelemetryConfirmModal,
     VersionRollbackModal, ChangelogTimelineModal,
     GameDetailsModal, CheatManagerPage, EmulatorTestPage,
     DvdBurnerPage, AppsManagerPage
 )
+from scripts.telemetry import telemetry
+from scripts.iso_browser import IsoDownloadBrowserPage
 
 try:
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ps2manager.suite.v108")
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ps2manager.suite.v19")
 except Exception:
     pass
 
 
-# ==============================================================================
-# PAINEL PRINCIPAL (DASHBOARD), BIBLIOTECA & INSTALAÇÃO UNIFICADA NO USB
-# ==============================================================================
 class DashboardPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
         self.app = app
         self.grid_columnconfigure((0, 1, 2, 3), weight=1)
-        self.grid_rowconfigure(4, weight=1)
+        self.grid_rowconfigure(5, weight=1)
 
-        PageHeader(self, t("tab_dash"), t("dash_sub"), badge_text=APP_VERSION).grid(
-            row=0, column=0, columnspan=4, sticky="ew", pady=(0, 16)
+        PageHeader(self, t("tab_dash"), t("dash_sub"), badge_text=APP_VERSION.lower()).grid(
+            row=0, column=0, columnspan=4, sticky="ew", pady=(0, 14)
         )
 
         self.card_games = self._stat_card(0, t("dash_games"), "0", cfg.get_color("accent"))
         self.card_usb = self._stat_card(1, t("dash_usb"), "0", cfg.get_color("success"))
-        self.card_size = self._stat_card(2, t("dash_size"), "0 B", cfg.get_color("warning"))
+        self.card_size = self._stat_card(2, t("dash_size"), "0 B", cfg.get_color("highlight"))
         self.card_console = self._stat_card(
             3, t("dash_console"),
             f"{cfg.data.get('ps2_type', 'SLIM')}",
-            cfg.get_color("highlight")
+            cfg.get_color("text_muted")
         )
 
         ctk.CTkLabel(
-            self, text=t("dash_quick"), font=("Segoe UI", 11, "bold"),
+            self, text=t("dash_quick"), font=("Segoe UI Semibold", 11),
             text_color=cfg.get_color("text_muted")
-        ).grid(row=2, column=0, columnspan=4, sticky="w", pady=(18, 6))
+        ).grid(row=2, column=0, columnspan=4, sticky="w", pady=(16, 6))
 
         q_bar = ctk.CTkFrame(self, fg_color="transparent")
         q_bar.grid(row=3, column=0, columnspan=4, sticky="ew")
         q_bar.grid_columnconfigure((0, 1, 2, 3), weight=1)
 
         quick_actions = [
-            (f"📥  {t('tab_install')}", "install", cfg.get_color("accent")),
-            (f"🛡  {t('usb_mode_defrag')}", "usb_defrag", cfg.get_color("success")),
-            (f"⚙  {t('tab_opl_cfg')}", "opl_cfg", cfg.get_color("chip_bg")),
-            (f"💾  {t('tab_mc')}", "mc", cfg.get_color("chip_bg"))
+            (t("tab_install"), "install", True),
+            (t("usb_mode_defrag"), "usb_defrag", False),
+            (t("tab_opl_cfg"), "opl_cfg", False),
+            (t("tab_mc"), "mc", False)
         ]
-        for idx, (label, target_key, col) in enumerate(quick_actions):
+        for idx, (label, target_key, is_primary) in enumerate(quick_actions):
+            pad_l = 0 if idx == 0 else 4
+            pad_r = 0 if idx == 3 else 4
             ctk.CTkButton(
-                q_bar, text=label, height=40, font=("Segoe UI", 11, "bold"),
-                fg_color=col, hover_color=cfg.get_hover("accent_hover", "card_base"),
+                q_bar, text=label, height=36, font=("Segoe UI Semibold", 11),
+                fg_color=cfg.get_color("accent") if is_primary else cfg.get_color("card_base"),
+                hover_color=cfg.get_hover("accent_hover", "accent") if is_primary else cfg.get_hover("card_hover", "card_base"),
+                text_color="#FFFFFF" if is_primary else cfg.get_color("text_main"),
+                border_width=0 if is_primary else cfg.get_border_width(),
+                border_color=cfg.get_color("border"),
                 corner_radius=cfg.get_radius("button"),
                 command=lambda k=target_key: self._jump(k)
-            ).grid(row=0, column=idx, sticky="ew", padx=4)
+            ).grid(row=0, column=idx, sticky="ew", padx=(pad_l, pad_r))
+
+        ctk.CTkLabel(
+            self, text=t("dash_storage"), font=("Segoe UI Semibold", 11),
+            text_color=cfg.get_color("text_muted")
+        ).grid(row=4, column=0, columnspan=4, sticky="w", pady=(16, 6))
 
         self.usb_panel = ctk.CTkScrollableFrame(
             self, fg_color=cfg.get_color("card_base"),
             corner_radius=cfg.get_radius("card"),
-            border_width=cfg.get_border_width(), border_color=cfg.get_color("border"),
-            label_text=t("dash_storage"), label_font=("Segoe UI", 11, "bold"),
-            label_text_color=cfg.get_color("highlight")
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
         )
-        self.usb_panel.grid(row=4, column=0, columnspan=4, sticky="nsew", pady=(16, 0))
+        self.usb_panel.grid(row=5, column=0, columnspan=4, sticky="nsew")
 
     def _jump(self, key):
         if key == "usb_defrag":
@@ -115,14 +133,26 @@ class DashboardPage(ctk.CTkFrame):
         else:
             self.app.show(key)
 
-    def _stat_card(self, col, title, initial_val, color):
-        c = HoverCard(self, fg_color=cfg.get_color("card_base"), height=104)
-        c.grid(row=1, column=col, padx=5, sticky="nsew")
+    def _stat_card(self, col, title, initial_val, bar_color):
+        pad_l = 0 if col == 0 else 4
+        pad_r = 0 if col == 3 else 4
+        c = HoverCard(self, fg_color=cfg.get_color("card_base"), height=86)
+        c.grid(row=1, column=col, padx=(pad_l, pad_r), sticky="nsew")
         c.pack_propagate(False)
-        ctk.CTkFrame(c, height=3, fg_color=color, corner_radius=0).pack(fill="x")
-        ctk.CTkLabel(c, text=title, font=("Segoe UI", 10, "bold"), text_color=color).pack(pady=(14, 4), padx=10)
-        lbl_val = ctk.CTkLabel(c, text=initial_val, font=("Segoe UI Black", 22), text_color=cfg.get_color("text_main"))
-        lbl_val.pack()
+
+        ctk.CTkFrame(c, width=3, fg_color=bar_color, corner_radius=0).pack(side="left", fill="y")
+        inner = ctk.CTkFrame(c, fg_color="transparent")
+        inner.pack(side="left", fill="both", expand=True, padx=14, pady=12)
+
+        ctk.CTkLabel(
+            inner, text=title, font=("Segoe UI Semibold", 10),
+            text_color=cfg.get_color("text_muted"), anchor="w"
+        ).pack(anchor="w")
+        lbl_val = ctk.CTkLabel(
+            inner, text=initial_val, font=("Segoe UI Semibold", 20),
+            text_color=cfg.get_color("text_main"), anchor="w"
+        )
+        lbl_val.pack(anchor="w", pady=(2, 0))
         c.bind_children()
         return lbl_val
 
@@ -134,6 +164,8 @@ class DashboardPage(ctk.CTkFrame):
         total_b = sum(g.get('size_bytes', 0) for g in games)
         self.card_size.configure(text=format_size(total_b))
         self.card_console.configure(text=f"{cfg.data.get('ps2_model', 'PS2')}")
+        if hasattr(self.app, "_update_sidebar_status"):
+            self.app._update_sidebar_status(len(drives))
 
         for w in self.usb_panel.winfo_children():
             w.destroy()
@@ -144,13 +176,23 @@ class DashboardPage(ctk.CTkFrame):
             ).pack(pady=30)
             return
         for d in drives:
-            row = ctk.CTkFrame(self.usb_panel, fg_color=cfg.get_color("bg_main"), corner_radius=cfg.get_radius("chip"))
-            row.pack(fill="x", padx=8, pady=5)
+            row = ctk.CTkFrame(
+                self.usb_panel, fg_color=cfg.get_color("bg_main"),
+                corner_radius=cfg.get_radius("chip"),
+                border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
+            )
+            row.pack(fill="x", padx=8, pady=4)
             top = ctk.CTkFrame(row, fg_color="transparent")
             top.pack(fill="x", padx=14, pady=(8, 4))
-            ctk.CTkLabel(top, text=f"🔌 {d['mountpoint']} [{d['fstype']}]", font=("Segoe UI", 12, "bold"), text_color=cfg.get_color("text_main")).pack(side="left")
-            ctk.CTkLabel(top, text=f"{d['used_str']} / {d['total_str']} ({d['free_str']} free)", font=("Consolas", 11), text_color=cfg.get_color("highlight")).pack(side="right")
-            pb = ctk.CTkProgressBar(row, height=7, progress_color=cfg.get_color("accent"))
+            ctk.CTkLabel(
+                top, text=f"{d['mountpoint']}  [{d['fstype']}]",
+                font=("Consolas", 12, "bold"), text_color=cfg.get_color("text_main")
+            ).pack(side="left")
+            ctk.CTkLabel(
+                top, text=f"{d['used_str']} / {d['total_str']}  ({d['free_str']} free)",
+                font=("Consolas", 10), text_color=cfg.get_color("text_muted")
+            ).pack(side="right")
+            pb = ctk.CTkProgressBar(row, height=5, progress_color=cfg.get_color("accent"))
             pb.pack(fill="x", padx=14, pady=(0, 10))
             pb.set(min(1.0, d["percent"] / 100.0))
 
@@ -257,22 +299,24 @@ class GamesPage(ctk.CTkFrame):
             return
         for g in games:
             card = HoverCard(
-                self.list_box, height=50, corner_radius=cfg.get_radius("chip"),
+                self.list_box, height=44, corner_radius=cfg.get_radius("chip"),
                 fg_color=cfg.get_color("bg_main"), hover_color=cfg.get_color("card_hover"),
                 command=lambda gd=g: GameDetailsModal(self.app, gd)
             )
-            card.pack(fill="x", pady=3, padx=6)
+            card.pack(fill="x", pady=2, padx=6)
             card.pack_propagate(False)
 
-            ctk.CTkFrame(card, width=4, fg_color=cfg.get_color("accent"), corner_radius=0).pack(side="left", fill="y", padx=(0, 12))
-            ctk.CTkLabel(card, text=g.get('name', 'Unknown'), font=("Segoe UI", 12, "bold"), text_color=cfg.get_color("text_main")).pack(side="left", padx=(0, 10))
-            ctk.CTkLabel(card, text=g.get('id', 'N/A'), font=("Consolas", 11, "bold"), text_color=cfg.get_color("highlight")).pack(side="left", padx=6)
-            ctk.CTkLabel(card, text=f"{g.get('region', '')} • {g.get('format', '')} • {g.get('size_str', '')}", font=("Consolas", 10), text_color=cfg.get_color("text_muted")).pack(side="right", padx=16)
+            ctk.CTkFrame(card, width=3, fg_color=cfg.get_color("accent"), corner_radius=0).pack(side="left", fill="y", padx=(0, 12))
+            id_pill = ctk.CTkFrame(card, fg_color=cfg.get_color("card_base"), corner_radius=4, width=96, height=22)
+            id_pill.pack(side="left", padx=(0, 12), pady=11)
+            id_pill.pack_propagate(False)
+            ctk.CTkLabel(id_pill, text=g.get('id', 'N/A'), font=("Consolas", 10, "bold"), text_color=cfg.get_color("highlight")).pack(expand=True)
+            ctk.CTkLabel(card, text=g.get('name') or g.get('title') or 'Unknown', font=("Segoe UI Semibold", 12), text_color=cfg.get_color("text_main")).pack(side="left")
+            ctk.CTkLabel(card, text=f"{g.get('region', '')}  •  {g.get('format', '')}  •  {g.get('size_str', '')}", font=("Consolas", 10), text_color=cfg.get_color("text_muted")).pack(side="right", padx=14)
             card.bind_children()
 
 
 class UnifiedInstallPage(ctk.CTkFrame):
-    """Unifica Instalação 1-Clique, Fila em Lote e USBUtil (FAT32 >4GB) sem poluir a barra lateral!"""
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
         self.app = app
@@ -282,7 +326,7 @@ class UnifiedInstallPage(ctk.CTkFrame):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(2, weight=1)
 
-        PageHeader(self, t("tab_install"), t("inst_sub"), badge_text="FAT32 & exFAT").grid(
+        PageHeader(self, t("tab_install"), t("inst_sub")).grid(
             row=0, column=0, sticky="ew", pady=(0, 12)
         )
 
@@ -386,17 +430,21 @@ class UnifiedInstallPage(ctk.CTkFrame):
         r2.pack(fill="x", padx=22)
         self.ent_u_dst = ctk.CTkEntry(r2, fg_color=cfg.get_color("bg_main"), height=34, corner_radius=cfg.get_radius("entry"))
         self.ent_u_dst.pack(side="left", fill="x", expand=True, padx=(0, 10))
-        ctk.CTkButton(r2, text=t("btn_browse"), width=95, height=34, corner_radius=cfg.get_radius("button"), command=lambda: [sound_fx.play_click(), self._set_entry(self.ent_u_dst, filedialog.askdirectory())]).pack(side="left")
+        ctk.CTkButton(r2, text=t("btn_browse"), width=95, height=34, corner_radius=cfg.get_radius("button"), command=self.browse_split_dst).pack(side="left")
 
         ctk.CTkLabel(self.f_split, text=t("util_name"), font=("Segoe UI", 12, "bold")).pack(anchor="w", padx=22, pady=(14, 5))
         self.ent_u_name = ctk.CTkEntry(self.f_split, fg_color=cfg.get_color("bg_main"), height=34, corner_radius=cfg.get_radius("entry"))
         self.ent_u_name.pack(fill="x", padx=22)
 
-        self.btn_split = ctk.CTkButton(self.f_split, text=t("util_btn"), height=42, font=("Segoe UI", 12, "bold"), fg_color=cfg.get_color("accent"), corner_radius=cfg.get_radius("button"), command=self.run_split)
+        self.btn_split = ctk.CTkButton(self.f_split, text=t("util_btn"), height=40, font=("Segoe UI Semibold", 12), fg_color=cfg.get_color("accent"), corner_radius=cfg.get_radius("button"), command=self.run_split)
         self.btn_split.pack(fill="x", padx=22, pady=20)
         self.prog_u = ctk.CTkProgressBar(self.f_split, progress_color=cfg.get_color("highlight"))
         self.prog_u.pack(fill="x", padx=22, pady=(0, 20))
         self.prog_u.set(0)
+
+    def browse_split_dst(self):
+        sound_fx.play_click()
+        self._set_entry(self.ent_u_dst, filedialog.askdirectory())
 
     def _set_entry(self, ent, val):
         if val:
@@ -463,21 +511,27 @@ class UnifiedInstallPage(ctk.CTkFrame):
         self.prog.set(0)
         self.lbl_status.configure(text=t("inst_starting"))
 
+        def _inst_done(_res):
+            def _ui():
+                self.btn_install.configure(state="normal")
+                self.prog.set(1.0)
+                self.lbl_status.configure(text=t("inst_done"))
+                sound_fx.play_success()
+                messagebox.showinfo(t("success"), t("inst_succ_msg"))
+            self.app.after(0, _ui)
+
+        def _inst_err(e):
+            def _ui():
+                self.btn_install.configure(state="normal")
+                sound_fx.play_error()
+                messagebox.showerror(t("error"), f"{t('inst_err_fail')} {e}")
+            self.app.after(0, _ui)
+
         SingleInstallWorker.install(
             iso, target_d, self.ent_name.get().strip(), self.var_art.get(),
             cb_prog=lambda v: self.app.after(0, lambda: self.prog.set(v)),
-            cb_done=lambda _: self.app.after(0, lambda: [
-                self.btn_install.configure(state="normal"),
-                self.prog.set(1.0),
-                self.lbl_status.configure(text=t("inst_done")),
-                sound_fx.play_success(),
-                messagebox.showinfo(t("success"), t("inst_succ_msg"))
-            ]),
-            cb_err=lambda e: self.app.after(0, lambda: [
-                self.btn_install.configure(state="normal"),
-                sound_fx.play_error(),
-                messagebox.showerror(t("error"), f"{t('inst_err_fail')} {e}")
-            ])
+            cb_done=_inst_done,
+            cb_err=_inst_err
         )
 
     def add_batch_files(self):
@@ -516,7 +570,13 @@ class UnifiedInstallPage(ctk.CTkFrame):
             row.pack_propagate(False)
             ctk.CTkLabel(row, text=f"{idx+1}. {item['name']}", font=("Segoe UI", 11, "bold")).pack(side="left", padx=12)
             ctk.CTkLabel(row, text=item['size'], font=("Consolas", 10), text_color=cfg.get_color("text_muted")).pack(side="left", padx=8)
-            ctk.CTkButton(row, text="✕", width=28, height=24, fg_color=cfg.get_color("danger"), corner_radius=cfg.get_radius("button"), command=lambda i=idx: [sound_fx.play_click(), self.queue_items.pop(i), self.refresh_queue_view()]).pack(side="right", padx=10)
+            ctk.CTkButton(row, text="✕", width=28, height=24, fg_color=cfg.get_color("danger"), corner_radius=cfg.get_radius("button"), command=lambda i=idx: self._remove_queue_idx(i)).pack(side="right", padx=10)
+
+    def _remove_queue_idx(self, idx):
+        sound_fx.play_click()
+        if 0 <= idx < len(self.queue_items):
+            self.queue_items.pop(idx)
+        self.refresh_queue_view()
 
     def start_batch(self):
         sound_fx.play_click()
@@ -531,17 +591,20 @@ class UnifiedInstallPage(ctk.CTkFrame):
         self.prog_b_total.set(0)
         self.prog_b_item.set(0)
 
+        def _batch_done(_res):
+            def _ui():
+                self.btn_batch.configure(state="normal")
+                sound_fx.play_success()
+                messagebox.showinfo(t("batch_done_title"), t("batch_done_msg"))
+                self.clear_queue()
+            self.app.after(0, _ui)
+
         self.batch_worker = BatchInstallWorker(
             self.queue_items.copy(), target_d, self.var_b_art.get(),
             cb_item_prog=lambda v: self.app.after(0, lambda: self.prog_b_item.set(v)),
             cb_total_prog=lambda v: self.app.after(0, lambda: self.prog_b_total.set(v)),
             cb_log=lambda m: sys_logger.log(m, "BATCH"),
-            cb_done=lambda _: self.app.after(0, lambda: [
-                self.btn_batch.configure(state="normal"),
-                sound_fx.play_success(),
-                messagebox.showinfo(t("batch_done_title"), t("batch_done_msg")),
-                self.clear_queue()
-            ])
+            cb_done=_batch_done
         )
         self.batch_worker.start()
 
@@ -553,17 +616,29 @@ class UnifiedInstallPage(ctk.CTkFrame):
             return
         self.btn_split.configure(state="disabled")
         self.prog_u.set(0)
+
+        def _split_done(_res):
+            def _ui():
+                self.btn_split.configure(state="normal")
+                sound_fx.play_success()
+                messagebox.showinfo(t("success"), t("util_succ"))
+            self.app.after(0, _ui)
+
+        def _split_err(e):
+            def _ui():
+                self.btn_split.configure(state="normal")
+                sound_fx.play_error()
+                messagebox.showerror(t("error"), str(e))
+            self.app.after(0, _ui)
+
         USBUtilWorker.split_and_generate(
             s, d, self.ent_u_name.get().strip() or GameAnalyzer.clean_display_title(os.path.basename(s))[:32],
             cb_prog=lambda v: self.app.after(0, lambda: self.prog_u.set(v)),
-            cb_done=lambda _: self.app.after(0, lambda: [self.btn_split.configure(state="normal"), sound_fx.play_success(), messagebox.showinfo(t("success"), t("util_succ"))]),
-            cb_err=lambda e: self.app.after(0, lambda: [self.btn_split.configure(state="normal"), sound_fx.play_error(), messagebox.showerror(t("error"), str(e))])
+            cb_done=_split_done,
+            cb_err=_split_err
         )
 
 
-# ==============================================================================
-# CONFIGURAÇÕES (MODO BATATA FORTE, SOM DE ABA SEPARADO & VARIAÇÕES DE ANIMAÇÃO)
-# ==============================================================================
 class SettingsPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
@@ -608,9 +683,16 @@ class SettingsPage(ctk.CTkFrame):
 
         ctk.CTkLabel(frm_left, text=t("set_theme"), font=("Segoe UI", 10, "bold"), text_color=cfg.get_color("text_muted")).pack(anchor="w", padx=18)
         self.theme_var = ctk.StringVar(value=cfg.data.get("theme", "Midnight Neon"))
+
+        def on_theme_change(choice):
+            sound_fx.play_click()
+            cfg.data["theme"] = choice
+            cfg.save()
+            self.app.after(40, self.app.refresh_all_ui)
+
         ctk.CTkOptionMenu(
             frm_left, variable=self.theme_var, values=list(THEMES.keys()), height=32,
-            command=lambda c: [sound_fx.play_click(), cfg.data.update({"theme": c}), cfg.save(), self.app.after(40, self.app.refresh_all_ui)],
+            command=on_theme_change,
             corner_radius=cfg.get_radius("entry")
         ).pack(fill="x", padx=18, pady=(2, 10))
 
@@ -663,14 +745,63 @@ class SettingsPage(ctk.CTkFrame):
         ctk.CTkSwitch(frm_left, text=t("set_anim"), font=("Segoe UI", 11), variable=self.anim_var, command=save_prefs).pack(anchor="w", padx=18, pady=5)
 
         potato_box = ctk.CTkFrame(frm_left, fg_color=cfg.get_color("bg_main"), corner_radius=cfg.get_radius("chip"))
-        potato_box.pack(fill="x", padx=18, pady=(8, 16))
+        potato_box.pack(fill="x", padx=18, pady=(8, 12))
         ctk.CTkSwitch(
             potato_box, text=t("set_potato"), font=("Segoe UI", 11, "bold"),
             text_color=cfg.get_color("warning"), progress_color=cfg.get_color("warning"),
             variable=self.potato_var, command=lambda: save_prefs(rebuild=True)
         ).pack(anchor="w", padx=12, pady=10)
 
-        # Coluna Direita: Personalização do Fundo (Transparência & Borrão) + Sistema
+        # Privacy & Telemetry section
+        ctk.CTkLabel(
+            frm_left, text=t("set_priv_hdr"), font=("Segoe UI", 12, "bold"),
+            text_color=cfg.get_color("highlight")
+        ).pack(anchor="w", padx=18, pady=(4, 6))
+
+        self.priv_box = ctk.CTkFrame(
+            frm_left, fg_color=cfg.get_color("bg_main"),
+            corner_radius=cfg.get_radius("chip"),
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
+        )
+        self.priv_box.pack(fill="x", padx=18, pady=(0, 16))
+
+        self.priv_main_var = ctk.BooleanVar(value=(telemetry.get_mode() == "full"))
+        self.priv_sub_var = ctk.BooleanVar(value=(telemetry.get_mode() == "minimal"))
+
+        self.sw_priv_main = ctk.CTkSwitch(
+            self.priv_box, text=t("set_priv_main"),
+            font=("Segoe UI", 11),
+            text_color=cfg.get_color("text_main"),
+            progress_color=cfg.get_color("accent"),
+            variable=self.priv_main_var,
+            command=self._on_priv_main_toggle
+        )
+        try:
+            self.sw_priv_main._text_label.configure(wraplength=255, justify="left")
+        except Exception:
+            pass
+        self.sw_priv_main.pack(anchor="w", fill="x", padx=12, pady=(10, 8))
+
+        self.priv_sub_frame = ctk.CTkFrame(
+            self.priv_box, fg_color=cfg.get_color("card_base"),
+            corner_radius=cfg.get_radius("chip"),
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
+        )
+        self.sw_priv_sub = ctk.CTkSwitch(
+            self.priv_sub_frame, text=t("set_priv_sub"),
+            font=("Segoe UI Semibold", 10),
+            text_color=cfg.get_color("highlight"),
+            progress_color=cfg.get_color("accent"),
+            variable=self.priv_sub_var,
+            command=self._on_priv_sub_toggle
+        )
+        try:
+            self.sw_priv_sub._text_label.configure(wraplength=235, justify="left")
+        except Exception:
+            pass
+        self.sw_priv_sub.pack(anchor="w", fill="x", padx=10, pady=8)
+        self._sync_privacy_widgets()
+
         frm_right = ctk.CTkScrollableFrame(
             self, fg_color=cfg.get_color("card_base"),
             corner_radius=cfg.get_radius("card"),
@@ -680,7 +811,6 @@ class SettingsPage(ctk.CTkFrame):
 
         r = cfg.get_radius("button")
 
-        # --- Seção: Personalizar o Fundo de Tudo + Transparência (0-100%) + Borrão (0-100%) ---
         ctk.CTkLabel(
             frm_right, text=t("set_bg_title"), font=("Segoe UI", 12, "bold"),
             text_color=cfg.get_color("highlight")
@@ -698,20 +828,22 @@ class SettingsPage(ctk.CTkFrame):
 
         bg_btns = ctk.CTkFrame(bg_box, fg_color="transparent")
         bg_btns.pack(fill="x", padx=10, pady=(0, 10))
+        bg_btns.grid_columnconfigure((0, 1), weight=3)
+        bg_btns.grid_columnconfigure(2, weight=2)
         ctk.CTkButton(
-            bg_btns, text=t("set_bg_img"), height=32, font=("Segoe UI", 10, "bold"),
+            bg_btns, text=t("set_bg_img"), height=32, font=("Segoe UI Semibold", 10),
             fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
             corner_radius=r, command=self.pick_bg_image
-        ).pack(side="left", expand=True, fill="x", padx=(0, 4))
+        ).grid(row=0, column=0, sticky="ew", padx=(0, 3))
         ctk.CTkButton(
-            bg_btns, text=t("set_bg_col"), height=32, font=("Segoe UI", 10, "bold"),
+            bg_btns, text=t("set_bg_col"), height=32, font=("Segoe UI Semibold", 10),
             fg_color=cfg.get_color("chip_bg"), hover_color=cfg.get_hover("card_hover", "chip_bg"),
             corner_radius=r, command=self.pick_bg_color
-        ).pack(side="left", expand=True, fill="x", padx=4)
+        ).grid(row=0, column=1, sticky="ew", padx=3)
         ctk.CTkButton(
-            bg_btns, text=t("set_bg_reset"), width=82, height=32, font=("Segoe UI", 10, "bold"),
+            bg_btns, text=t("set_bg_reset"), height=32, font=("Segoe UI Semibold", 10),
             fg_color=cfg.get_color("danger"), corner_radius=r, command=self.reset_bg_custom
-        ).pack(side="left", padx=(4, 0))
+        ).grid(row=0, column=2, sticky="ew", padx=(3, 0))
 
         cur_tr = max(0, min(100, int(cfg.data.get("bg_transparency", 0) or 0)))
         cur_bl = max(0, min(100, int(cfg.data.get("bg_blur", 0) or 0)))
@@ -745,38 +877,104 @@ class SettingsPage(ctk.CTkFrame):
         self.sld_blur.pack(fill="x", padx=12, pady=(2, 12))
         self._update_bg_preview()
 
-        # --- Seção: Sistema & Diagnóstico ---
-        ctk.CTkLabel(frm_right, text=t("dev_tools"), font=("Segoe UI", 12, "bold"), text_color=cfg.get_color("warning")).pack(anchor="w", padx=14, pady=(4, 10))
+        ctk.CTkLabel(frm_right, text=t("dev_tools"), font=("Segoe UI", 12, "bold"), text_color=cfg.get_color("text_main")).pack(anchor="w", padx=14, pady=(6, 8))
 
         ctk.CTkButton(
-            frm_right, text=t("roadmap_btn"), font=("Segoe UI", 11, "bold"),
+            frm_right, text=t("roadmap_btn"), font=("Segoe UI Semibold", 11),
             fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
-            height=38, corner_radius=r, command=lambda: [sound_fx.play_click(), ChangelogTimelineModal(self.app)]
-        ).pack(fill="x", padx=14, pady=5)
+            height=34, corner_radius=r, command=self.open_roadmap
+        ).pack(fill="x", padx=14, pady=4)
 
         ctk.CTkButton(
-            frm_right, text=t("set_rate"), font=("Segoe UI", 11, "bold"),
-            fg_color="#D97706", hover_color="#B45309", height=38, corner_radius=r,
-            command=lambda: [sound_fx.play_click(), webbrowser.open("https://docs.google.com/forms/d/e/1FAIpQLSdV8WZMSQGHtGOnhsdI1mxxAwzIdifNLrkBN1adfvRR9vDkYQ/viewform?usp=publish-editor")]
-        ).pack(fill="x", padx=14, pady=5)
-
-        ctk.CTkButton(
-            frm_right, text=t("dev_apa_sim"), font=("Segoe UI", 11, "bold"),
+            frm_right, text=t("set_rate"), font=("Segoe UI Semibold", 11),
             fg_color=cfg.get_color("chip_bg"), hover_color=cfg.get_hover("card_hover", "chip_bg"),
-            height=36, corner_radius=r, command=self.make_apa_test
-        ).pack(fill="x", padx=14, pady=5)
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border"),
+            height=34, corner_radius=r,
+            command=self.open_rate_form
+        ).pack(fill="x", padx=14, pady=4)
 
         ctk.CTkButton(
-            frm_right, text=t("set_log"), font=("Segoe UI", 11, "bold"),
+            frm_right, text=t("dev_apa_sim"), font=("Segoe UI Semibold", 11),
             fg_color=cfg.get_color("chip_bg"), hover_color=cfg.get_hover("card_hover", "chip_bg"),
-            height=36, corner_radius=r, command=self.export_log
-        ).pack(fill="x", padx=14, pady=5)
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border"),
+            height=34, corner_radius=r, command=self.make_apa_test
+        ).pack(fill="x", padx=14, pady=4)
 
         ctk.CTkButton(
-            frm_right, text=t("ver_btn"), font=("Segoe UI", 11, "bold"),
+            frm_right, text=t("set_log"), font=("Segoe UI Semibold", 11),
             fg_color=cfg.get_color("chip_bg"), hover_color=cfg.get_hover("card_hover", "chip_bg"),
-            height=36, corner_radius=r, command=lambda: [sound_fx.play_click(), VersionRollbackModal(self.app)]
-        ).pack(fill="x", padx=14, pady=(5, 12))
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border"),
+            height=34, corner_radius=r, command=self.export_log
+        ).pack(fill="x", padx=14, pady=4)
+
+        ctk.CTkButton(
+            frm_right, text=t("ver_btn"), font=("Segoe UI Semibold", 11),
+            fg_color=cfg.get_color("chip_bg"), hover_color=cfg.get_hover("card_hover", "chip_bg"),
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border"),
+            height=34, corner_radius=r, command=self.open_rollback
+        ).pack(fill="x", padx=14, pady=(4, 12))
+
+    def _sync_privacy_widgets(self):
+        mode = telemetry.get_mode()
+        self.priv_main_var.set(mode == "full")
+        if mode == "minimal":
+            self.priv_sub_var.set(True)
+            self.priv_sub_frame.pack(fill="x", padx=12, pady=(0, 10))
+        else:
+            self.priv_sub_var.set(False)
+            self.priv_sub_frame.pack_forget()
+
+    def _on_priv_main_toggle(self):
+        if self.priv_main_var.get():
+            sound_fx.play_click()
+            telemetry.set_mode("full")
+            self._sync_privacy_widgets()
+            return
+
+        # Keep switch visually enabled until user decides inside the confirmation pop-up
+        self.priv_main_var.set(True)
+        TelemetryConfirmModal(
+            self.app,
+            on_enable_minimal=self._apply_minimal_telemetry,
+            on_keep=self._sync_privacy_widgets,
+            on_disable_all=self._apply_disable_all_telemetry
+        )
+
+    def _on_priv_sub_toggle(self):
+        if self.priv_sub_var.get():
+            sound_fx.play_click()
+            telemetry.set_mode("minimal")
+            self._sync_privacy_widgets()
+            return
+
+        # Trying to disable the sub-option displays the same confirmation pop-up
+        self.priv_sub_var.set(True)
+        TelemetryConfirmModal(
+            self.app,
+            on_enable_minimal=self._apply_minimal_telemetry,
+            on_keep=self._sync_privacy_widgets,
+            on_disable_all=self._apply_disable_all_telemetry
+        )
+
+    def _apply_minimal_telemetry(self):
+        telemetry.set_mode("minimal")
+        self._sync_privacy_widgets()
+
+    def _apply_disable_all_telemetry(self):
+        telemetry.set_mode("off")
+        self._sync_privacy_widgets()
+
+    def open_roadmap(self):
+        sound_fx.play_click()
+        ChangelogTimelineModal(self.app)
+
+    def open_rate_form(self):
+        sound_fx.play_click()
+        webbrowser.open("https://docs.google.com/forms/d/e/1FAIpQLSdV8WZMSQGHtGOnhsdI1mxxAwzIdifNLrkBN1adfvRR9vDkYQ/viewform?usp=publish-editor")
+
+    def open_rollback(self):
+        sound_fx.play_click()
+        VersionRollbackModal(self.app)
 
     def _update_bg_preview(self):
         try:
@@ -891,7 +1089,6 @@ class SettingsPage(ctk.CTkFrame):
 
 
 class _LazyPageMap(dict):
-    """Constroi cada aba apenas no primeiro acesso, reduzindo o tempo de abertura e troca de tema em ~10x."""
     def __init__(self, factories: dict, aliases: dict = None):
         super().__init__()
         self._factories = dict(factories)
@@ -922,13 +1119,10 @@ class _LazyPageMap(dict):
         return list(super().values())
 
 
-# ==============================================================================
-# APLICAÇÃO PRINCIPAL COM MOTOR DE ANIMAÇÃO MULTI-ESTILO 60 FPS & FUNDO VIVO
-# ==============================================================================
 class MainApp(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title(f"{APP_NAME} — {APP_VERSION}")
+        self.title(f"PS2 Manager {APP_VERSION.lower()}")
         self.geometry("1080x720")
         self.minsize(920, 620)
         self.configure(fg_color=cfg.get_color("bg_main"))
@@ -941,6 +1135,7 @@ class MainApp(ctk.CTk):
         self.cur_key = None
         self.last_usb = -1
         self.active_transfers = 0
+        self.active_downloads = 0
         self._anim_job = None
         self._usb_job = None
         self._usb_probing = False
@@ -953,6 +1148,7 @@ class MainApp(ctk.CTk):
 
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
         self.bind("<Configure>", self._on_root_configure)
+        telemetry.start()
 
         if not cfg.data.get("setup_done", False):
             self.setup_frame = SetupFrame(self, self)
@@ -964,7 +1160,6 @@ class MainApp(ctk.CTk):
             self.after(600, self.check_remote_news)
 
     def apply_window_effects(self, live_alpha_only=False):
-        """Aplica transparencia global (0% a 100%) e borrao (0% a 100%) em toda a janela e fundo."""
         try:
             transp = max(0, min(100, int(cfg.data.get("bg_transparency", 0) or 0)))
             alpha = 1.0 if transp <= 0 else round(1.0 - (transp / 100.0) * 0.88, 3)
@@ -1061,110 +1256,131 @@ class MainApp(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
 
         self.sb = ctk.CTkFrame(
-            self, width=245, corner_radius=0,
+            self, width=232, corner_radius=0,
             fg_color=cfg.get_color("bg_sidebar"),
-            border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
+            border_width=0
         )
         self.sb.grid(row=0, column=0, sticky="nsew")
         self.sb.grid_propagate(False)
         self.sb.grid_columnconfigure(0, weight=1)
-        self.sb.grid_rowconfigure(24, weight=1)
+        self.sb.grid_rowconfigure(23, weight=1)
 
         self.content = ctk.CTkFrame(self, fg_color="transparent")
-        self.content.grid(row=0, column=1, sticky="nsew", padx=24, pady=20)
+        self.content.grid(row=0, column=1, sticky="nsew", padx=24, pady=18)
         self.content.grid_rowconfigure(0, weight=1)
         self.content.grid_columnconfigure(0, weight=1)
 
         self.btns, self.nav_main, self.nav_more, self.cur, self.cur_key = {}, [], [], None, None
 
-        # Brand Header
         brand = ctk.CTkFrame(self.sb, fg_color="transparent")
-        brand.grid(row=0, column=0, pady=(18, 10), padx=18, sticky="ew")
-        ctk.CTkLabel(brand, text="PS2", font=("Segoe UI Black", 24), text_color=cfg.get_color("accent")).pack(side="left")
-        ctk.CTkLabel(brand, text="MANAGER", font=("Segoe UI Black", 15), text_color=cfg.get_color("text_main")).pack(side="left", padx=(4, 8))
-        v_pill = ctk.CTkFrame(brand, fg_color=cfg.get_color("chip_bg"), corner_radius=cfg.get_radius("chip"))
-        v_pill.pack(side="left")
-        ctk.CTkLabel(v_pill, text=APP_VERSION, font=("Consolas", 10, "bold"), text_color=cfg.get_color("highlight")).pack(padx=7, pady=1)
+        brand.grid(row=0, column=0, pady=(16, 12), padx=16, sticky="ew")
+        tag = ctk.CTkFrame(brand, fg_color=cfg.get_color("accent"), corner_radius=4)
+        tag.pack(side="left")
+        ctk.CTkLabel(tag, text="PS2", font=("Consolas", 11, "bold"), text_color="#FFFFFF").pack(padx=6, pady=2)
+        ctk.CTkLabel(brand, text="Manager", font=("Segoe UI Semibold", 15), text_color=cfg.get_color("text_main")).pack(side="left", padx=(8, 6))
+        ctk.CTkLabel(brand, text=APP_VERSION.lower(), font=("Consolas", 10), text_color=cfg.get_color("text_muted")).pack(side="right", pady=(2, 0))
+
+        ctk.CTkFrame(self.sb, height=1, fg_color=cfg.get_color("border"), corner_radius=0).grid(
+            row=1, column=0, sticky="ew", padx=14, pady=(0, 8)
+        )
 
         self.lbl_sec = ctk.CTkLabel(
-            self.sb, text=t("nav_sec_main"), font=("Segoe UI", 9, "bold"),
+            self.sb, text=t("nav_sec_main"), font=("Segoe UI Semibold", 10),
             text_color=cfg.get_color("text_muted")
         )
-        self.lbl_sec.grid(row=1, column=0, padx=20, pady=(2, 4), sticky="w")
+        self.lbl_sec.grid(row=2, column=0, padx=16, pady=(2, 4), sticky="w")
 
         def nav(row, k, txt, group="main"):
             b = ctk.CTkButton(
-                self.sb, text=f"  {txt}", font=("Segoe UI", 11, "bold"),
+                self.sb, text=f"  {txt}", font=("Segoe UI Semibold", 11),
                 fg_color="transparent", text_color=cfg.get_color("text_muted"),
-                anchor="w", height=35, corner_radius=cfg.get_radius("button"),
+                anchor="w", height=32, corner_radius=cfg.get_radius("button"),
                 hover_color=cfg.get_hover("card_hover", "bg_sidebar"),
                 command=lambda key=k: self.show(key)
             )
             if group == "main":
-                b.grid(row=row, column=0, padx=12, pady=2, sticky="ew")
+                b.grid(row=row, column=0, padx=10, pady=1, sticky="ew")
                 self.nav_main.append(k)
             else:
                 self.nav_more.append(k)
             self.btns[k] = b
 
-        # Navegação Principal (8 abas limpas e intuitivas)
-        nav(2, "dash", t("tab_dash"))
-        nav(3, "games", t("tab_lib"))
-        nav(4, "install", t("tab_install"))
-        nav(5, "usb", t("tab_usb"))
-        nav(6, "opl_cfg", t("tab_opl_cfg"))
-        nav(7, "art", t("tab_art"))
-        nav(8, "mc", t("tab_mc"))
-        nav(9, "test", t("tab_emu"))
+        nav(3, "dash", t("tab_dash"))
+        nav(4, "games", t("tab_lib"))
+        nav(5, "iso_dl", t("tab_iso_dl"))
+        nav(6, "install", t("tab_install"))
+        nav(7, "usb", t("tab_usb"))
+        nav(8, "opl_cfg", t("tab_opl_cfg"))
+        nav(9, "art", t("tab_art"))
+        nav(10, "mc", t("tab_mc"))
+        nav(11, "test", t("tab_emu"))
 
         self.btn_enter_more = ctk.CTkButton(
-            self.sb, text=f"  {t('tab_more')}", font=("Segoe UI", 11, "bold"),
-            fg_color=cfg.get_color("chip_bg"), text_color=cfg.get_color("highlight"),
-            anchor="w", height=36, corner_radius=cfg.get_radius("button"),
-            hover_color=cfg.get_hover("card_hover", "chip_bg"), command=self.enter_more_tools
+            self.sb, text=f"  {t('tab_more')}", font=("Segoe UI Semibold", 11),
+            fg_color=cfg.get_color("card_base"), text_color=cfg.get_color("text_main"),
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border"),
+            anchor="w", height=32, corner_radius=cfg.get_radius("button"),
+            hover_color=cfg.get_hover("card_hover", "card_base"), command=self.enter_more_tools
         )
-        self.btn_enter_more.grid(row=10, column=0, padx=12, pady=(8, 4), sticky="ew")
+        self.btn_enter_more.grid(row=12, column=0, padx=10, pady=(8, 4), sticky="ew")
 
         self.btn_back_more = ctk.CTkButton(
-            self.sb, text=t("btn_back"), font=("Segoe UI", 11, "bold"),
+            self.sb, text=f"  {t('btn_back')}", font=("Segoe UI Semibold", 11),
             fg_color=cfg.get_color("card_base"), hover_color=cfg.get_hover("card_hover", "card_base"),
-            text_color=cfg.get_color("highlight"), anchor="w", height=36,
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border"),
+            text_color=cfg.get_color("text_main"), anchor="w", height=32,
             corner_radius=cfg.get_radius("button"), command=self.exit_more_tools
         )
 
-        # Ferramentas Avançadas (9 abas organizadas)
-        nav(3, "iso", t("tab_iso"), group="more")
-        nav(4, "patcher", t("tab_patcher"), group="more")
-        nav(5, "pops", t("tab_pops"), group="more")
-        nav(6, "burn", t("tab_burn"), group="more")
-        nav(7, "rip_disc", t("tab_rip"), group="more")
-        nav(8, "disk_ops", t("tab_mig"), group="more")
-        nav(9, "cheats", t("tab_cht"), group="more")
-        nav(10, "apps", t("tab_apps"), group="more")
-        nav(11, "apa", t("apa_title"), group="more")
+        nav(4, "iso", t("tab_iso"), group="more")
+        nav(5, "patcher", t("tab_patcher"), group="more")
+        nav(6, "pops", t("tab_pops"), group="more")
+        nav(7, "burn", t("tab_burn"), group="more")
+        nav(8, "rip_disc", t("tab_rip"), group="more")
+        nav(9, "disk_ops", t("tab_mig"), group="more")
+        nav(10, "cheats", t("tab_cht"), group="more")
+        nav(11, "apps", t("tab_apps"), group="more")
+        nav(12, "apa", t("apa_title"), group="more")
 
-        # Badge de Modo Batata se ativo
+        hw_card = ctk.CTkFrame(
+            self.sb, fg_color=cfg.get_color("card_base"),
+            corner_radius=cfg.get_radius("chip"),
+            border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
+        )
+        hw_card.grid(row=24, column=0, padx=10, pady=(0, 8), sticky="ew")
+        ps2_lbl = f"PS2 {cfg.data.get('ps2_type', 'SLIM')} • {cfg.data.get('ps2_model', 'SCPH-9000x')}"
+        ctk.CTkLabel(
+            hw_card, text=ps2_lbl, font=("Consolas", 10, "bold"),
+            text_color=cfg.get_color("text_main"), anchor="w"
+        ).pack(fill="x", padx=10, pady=(6, 1))
+        self._sb_usb_lbl = ctk.CTkLabel(
+            hw_card, text="USB: 0", font=("Consolas", 9),
+            text_color=cfg.get_color("text_muted"), anchor="w"
+        )
+        self._sb_usb_lbl.pack(fill="x", padx=10, pady=(0, 6))
+
         if cfg.is_potato():
             p_badge = ctk.CTkFrame(self.sb, fg_color=cfg.get_color("card_base"), corner_radius=0)
-            p_badge.grid(row=25, column=0, padx=12, pady=(0, 6), sticky="ew")
+            p_badge.grid(row=25, column=0, padx=10, pady=(0, 6), sticky="ew")
             ctk.CTkLabel(
                 p_badge, text=t("set_potato_badge"), font=("Consolas", 10, "bold"),
                 text_color=cfg.get_color("warning")
-            ).pack(pady=4)
+            ).pack(pady=3)
 
         self.btns["settings"] = ctk.CTkButton(
-            self.sb, text=f"  ⚙  {t('tab_set')}", font=("Segoe UI", 11, "bold"),
+            self.sb, text=f"  {t('tab_set')}", font=("Segoe UI Semibold", 11),
             fg_color="transparent", text_color=cfg.get_color("text_muted"),
-            anchor="w", height=36, corner_radius=cfg.get_radius("button"),
+            anchor="w", height=32, corner_radius=cfg.get_radius("button"),
             hover_color=cfg.get_hover("card_hover", "bg_sidebar"),
             command=lambda: self.show("settings")
         )
-        self.btns["settings"].grid(row=26, column=0, padx=12, pady=(0, 14), sticky="sew")
+        self.btns["settings"].grid(row=26, column=0, padx=10, pady=(0, 12), sticky="sew")
 
         self.pages = _LazyPageMap(
             {
                 "dash": lambda: DashboardPage(self.content, self),
                 "games": lambda: GamesPage(self.content, self),
+                "iso_dl": lambda: IsoDownloadBrowserPage(self.content, self),
                 "install": lambda: UnifiedInstallPage(self.content, self),
                 "usb": lambda: UsbOptimizerPage(self.content, self),
                 "opl_cfg": lambda: OplConfigPage(self.content, self),
@@ -1256,11 +1472,18 @@ class MainApp(ctk.CTk):
         r_o.pack(fill="x", padx=20)
         e_o = ctk.CTkEntry(r_o, fg_color=cfg.get_color("bg_main"), height=34, corner_radius=cfg.get_radius("entry"))
         e_o.pack(side="left", fill="x", expand=True, padx=(0, 10))
-        ctk.CTkButton(r_o, text=t("btn_browse"), width=90, height=34, corner_radius=cfg.get_radius("button"), command=lambda: [sound_fx.play_click(), e_o.delete(0, 'end'), e_o.insert(0, filedialog.asksaveasfilename(defaultextension=".iso", filetypes=[(t("iso_files"), "*.iso")]) or "")]).pack(side="left")
+        def pick_rip_out():
+            sound_fx.play_click()
+            out_path = filedialog.asksaveasfilename(defaultextension=".iso", filetypes=[(t("iso_files"), "*.iso")])
+            if out_path:
+                e_o.delete(0, "end")
+                e_o.insert(0, out_path)
+
+        ctk.CTkButton(r_o, text=t("btn_browse"), width=90, height=34, corner_radius=cfg.get_radius("button"), command=pick_rip_out).pack(side="left")
         prog = ctk.CTkProgressBar(f_rip, progress_color=cfg.get_color("highlight"))
         prog.pack(fill="x", padx=20, pady=(20, 10))
         prog.set(0)
-        btn_r = ctk.CTkButton(f_rip, text=t("rip_btn"), font=("Segoe UI", 12, "bold"), fg_color=cfg.get_color("accent"), height=42, corner_radius=cfg.get_radius("button"))
+        btn_r = ctk.CTkButton(f_rip, text=t("rip_btn"), font=("Segoe UI Semibold", 12), fg_color=cfg.get_color("accent"), height=40, corner_radius=cfg.get_radius("button"))
         btn_r.pack(pady=(6, 20), padx=20, fill="x")
 
         def go_rip():
@@ -1268,11 +1491,26 @@ class MainApp(ctk.CTk):
             if cmb_d.get() == t("disc_none") or not e_o.get():
                 return
             btn_r.configure(state="disabled")
+
+            def _rip_done(out_f):
+                def _ui():
+                    btn_r.configure(state="normal")
+                    sound_fx.play_success()
+                    messagebox.showinfo(t("success"), f"{t('rip_done')}\n{out_f}")
+                self.after(0, _ui)
+
+            def _rip_err(e):
+                def _ui():
+                    btn_r.configure(state="normal")
+                    sound_fx.play_error()
+                    messagebox.showerror(t("error"), str(e))
+                self.after(0, _ui)
+
             PhysicalDriveRipper.rip_drive(
                 cmb_d.get(), e_o.get(), True,
                 lambda v: self.after(0, lambda: prog.set(v)),
-                lambda out_f: self.after(0, lambda: [btn_r.configure(state="normal"), sound_fx.play_success(), messagebox.showinfo(t("success"), f"{t('rip_done')}\n{out_f}")]),
-                lambda e: self.after(0, lambda: [btn_r.configure(state="normal"), sound_fx.play_error(), messagebox.showerror(t("error"), str(e))])
+                _rip_done,
+                _rip_err
             )
         btn_r.configure(command=go_rip)
 
@@ -1286,12 +1524,18 @@ class MainApp(ctk.CTk):
             if cmb_a.get() == t("disc_none"):
                 return
             txt.delete("1.0", "end")
-            txt.insert("end", "Analyzing physical optical disc...\n")
+            txt.insert("end", "Reading physical optical disc...\n")
 
             def r():
                 info = PhysicalDriveRipper.analyze_disc(cmb_a.get())
-                out = f"=== OPTICAL DISC ANALYSIS ===\nDrive  : {cmb_a.get()}\nStatus : {info['status']}\nVolume : {info['size_str']}\nGame ID: {info['game_id']}\nRegion : {info['region']}\n"
-                self.after(0, lambda: [txt.delete("1.0", "end"), txt.insert("end", out), sound_fx.play_success()])
+                out = f"Drive  : {cmb_a.get()}\nStatus : {info['status']}\nVolume : {info['size_str']}\nGame ID: {info['game_id']}\nRegion : {info['region']}\n"
+
+                def _show():
+                    txt.delete("1.0", "end")
+                    txt.insert("end", out)
+                    sound_fx.play_success()
+
+                self.after(0, _show)
             threading.Thread(target=r, daemon=True).start()
 
         ctk.CTkButton(f_ana, text=t("disc_btn"), font=("Segoe UI", 12, "bold"), fg_color=cfg.get_color("accent"), height=42, corner_radius=cfg.get_radius("button"), command=go_ana).pack(pady=15, padx=20, fill="x")
@@ -1385,7 +1629,7 @@ class MainApp(ctk.CTk):
         frm = ctk.CTkFrame(self.content, fg_color="transparent")
         frm.grid_columnconfigure(0, weight=1)
         frm.grid_rowconfigure(2, weight=1)
-        PageHeader(frm, t("apa_title"), "", badge_text="HDL / +OPL").grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        PageHeader(frm, t("apa_title"), "").grid(row=0, column=0, sticky="ew", pady=(0, 14))
 
         top = ctk.CTkFrame(frm, fg_color=cfg.get_color("card_base"), corner_radius=cfg.get_radius("card"), border_width=cfg.get_border_width(), border_color=cfg.get_color("border"))
         top.grid(row=1, column=0, sticky="ew", pady=(0, 10))
@@ -1428,6 +1672,18 @@ class MainApp(ctk.CTk):
             sound_fx.play_success() if parts else sound_fx.play_warning()
             render_parts(parts)
 
+        def _apa_ok(msg_txt):
+            def _ui():
+                sound_fx.play_success()
+                NotificationPopup(self, msg_txt, "success")
+            self.after(0, _ui)
+
+        def _apa_err(err_txt):
+            def _ui():
+                sound_fx.play_error()
+                messagebox.showerror(t("error"), err_txt)
+            self.after(0, _ui)
+
         def dump_raw():
             sound_fx.play_click()
             dst = filedialog.asksaveasfilename(defaultextension=".img", filetypes=[("Raw Image", "*.img")])
@@ -1435,8 +1691,8 @@ class MainApp(ctk.CTk):
                 APAManager.backup_raw(
                     cmb_p.get(), dst,
                     cb_prog=lambda v: self.after(0, lambda: prog_apa.set(v)),
-                    cb_done=lambda _: self.after(0, lambda: [sound_fx.play_success(), NotificationPopup(self, "APA Backup saved!", "success")]),
-                    cb_err=lambda e: self.after(0, lambda: [sound_fx.play_error(), messagebox.showerror(t("error"), e)])
+                    cb_done=lambda _: _apa_ok("APA backup saved"),
+                    cb_err=_apa_err
                 )
 
         def ext_games():
@@ -1446,8 +1702,8 @@ class MainApp(ctk.CTk):
                 APAManager.extract_contents(
                     cmb_p.get(), dst,
                     cb_prog=lambda v: self.after(0, lambda: prog_apa.set(v)),
-                    cb_done=lambda _: self.after(0, lambda: [sound_fx.play_success(), NotificationPopup(self, t("iso_succ"), "success")]),
-                    cb_err=lambda e: self.after(0, lambda: [sound_fx.play_error(), messagebox.showerror(t("error"), e)])
+                    cb_done=lambda _: _apa_ok(t("iso_succ")),
+                    cb_err=_apa_err
                 )
 
         ctk.CTkButton(bar, text=t("apa_btn_open"), height=34, corner_radius=cfg.get_radius("button"), command=open_img).pack(side="left", expand=True, fill="x", padx=(0, 4))
@@ -1463,9 +1719,9 @@ class MainApp(ctk.CTk):
         for k in self.nav_main:
             self.btns[k].grid_remove()
         self.btn_enter_more.grid_remove()
-        self.btn_back_more.grid(row=2, column=0, padx=12, pady=(4, 10), sticky="ew")
+        self.btn_back_more.grid(row=3, column=0, padx=10, pady=(2, 8), sticky="ew")
         for i, k in enumerate(self.nav_more):
-            self.btns[k].grid(row=3 + i, column=0, padx=12, pady=2, sticky="ew")
+            self.btns[k].grid(row=4 + i, column=0, padx=10, pady=1, sticky="ew")
         if play_snd:
             self.show(self.nav_more[0], play_snd=False)
 
@@ -1479,6 +1735,13 @@ class MainApp(ctk.CTk):
             self.btns[k].grid()
         self.btn_enter_more.grid()
         self.show("dash", play_snd=False)
+
+    def _update_sidebar_status(self, usb_count: int):
+        lbl = getattr(self, "_sb_usb_lbl", None)
+        if lbl is not None and lbl.winfo_exists():
+            col = cfg.get_color("success") if usb_count > 0 else cfg.get_color("text_muted")
+            txt = f"● USB: {usb_count} online" if usb_count > 0 else "○ USB: offline"
+            lbl.configure(text=txt, text_color=col)
 
     def show(self, k, play_snd=True):
         target_page = self.pages.get(k)
@@ -1504,14 +1767,16 @@ class MainApp(ctk.CTk):
                 b.configure(fg_color="transparent", text_color=cfg.get_color("text_muted"))
 
         if self.cur:
+            if isinstance(self.cur, IsoDownloadBrowserPage):
+                self.cur._sync_browser_visibility(False)
             self.cur.place_forget()
 
         self.cur = target_page
         self.cur_key = nav_key
+        telemetry.on_tab_change(nav_key)
         getattr(self.cur, "refresh", lambda: None)()
 
-        # Modo Batata ou animações desligadas: exibição plana instantânea (0 ms)
-        if cfg.is_potato() or not cfg.data.get("animations", True):
+        if cfg.is_potato() or not cfg.data.get("animations", True) or isinstance(self.cur, IsoDownloadBrowserPage):
             self.cur.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
             return
 
@@ -1520,7 +1785,7 @@ class MainApp(ctk.CTk):
 
         def animate_frame(step_i):
             prog = step_i / steps
-            ease = 1.0 - ((1.0 - prog) ** 3)  # Cubic ease-out suave a 60fps
+            ease = 1.0 - ((1.0 - prog) ** 3)
             if step_i >= steps:
                 self.cur.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
                 self._anim_job = None
@@ -1551,11 +1816,23 @@ class MainApp(ctk.CTk):
             self.build_main_ui()
 
     def on_closing(self):
+        if getattr(self, "active_downloads", 0) > 0:
+            sound_fx.play_error()
+            messagebox.showwarning(t("warning"), t("msg_download_warn"))
+            return
         if TransferLockManager.is_busy() or self.active_transfers > 0:
             sound_fx.play_error()
             messagebox.showwarning(t("warning"), t("msg_corruption_warn"))
             return
         sound_fx.play_close()
+        try:
+            IsoDownloadBrowserPage.shutdown_all()
+        except Exception:
+            pass
+        try:
+            telemetry.shutdown()
+        except Exception:
+            pass
         self.destroy()
         sys.exit(0)
 
@@ -1584,6 +1861,7 @@ class MainApp(ctk.CTk):
         try:
             if not self.winfo_exists():
                 return
+            self._update_sidebar_status(c)
             if self.last_usb != -1 and c != self.last_usb:
                 sound_fx.play_usb(connected=(c > self.last_usb))
                 if c > self.last_usb:
