@@ -22,11 +22,11 @@ The project is actively developed, with new features, interface improvements, bu
 
 
 
-\*\*Current version: 1.09\*\*
+\*\*Current version: 1.10\*\*
 
 
 
-\*\*Platform:\*\* Windows
+\*\*Platform:\*\* Windows and android
 
 \*\*Programming language:\*\* Python
 
