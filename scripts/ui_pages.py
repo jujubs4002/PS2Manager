@@ -9,8 +9,16 @@ import customtkinter as ctk
 from tkinter import filedialog, messagebox
 
 from scripts.core_backend import (
-    cfg, t, format_size, sound_fx, sys_logger, get_res_path, PIL_SUPPORT
+    cfg, t, format_size, freeze_redraw, sound_fx, sys_logger, get_res_path, PIL_SUPPORT
 )
+
+
+def _report_crit(app, source: str, err):
+    try:
+        from scripts.remote_control import report_critical_error
+        report_critical_error(app, source, err)
+    except Exception:
+        messagebox.showerror(t("error"), str(err))
 from scripts.tool_workers import (
     DriveManager, UsbDetector, ArtScraperWorker, RealIsoTool, BinConverter,
     PCSX2Integration
@@ -382,14 +390,15 @@ class UsbOptimizerPage(ctk.CTkFrame):
         self.prog_defrag.set(0)
 
     def switch_mode(self, mode_label):
-        self.frm_drives.grid_forget()
-        self.frm_defrag.grid_forget()
-        if mode_label == self.tab_names[0]:
-            self.frm_drives.grid(row=0, column=0, sticky="nsew")
-        else:
-            self.frm_defrag.grid(row=0, column=0, sticky="nsew")
-            if not self.scanned_items:
-                self._render_defrag_items()
+        with freeze_redraw(self.body):
+            self.frm_drives.grid_forget()
+            self.frm_defrag.grid_forget()
+            if mode_label == self.tab_names[0]:
+                self.frm_drives.grid(row=0, column=0, sticky="nsew")
+            else:
+                self.frm_defrag.grid(row=0, column=0, sticky="nsew")
+                if not self.scanned_items:
+                    self._render_defrag_items()
 
     def switch_to_defrag(self):
         self.seg.set(self.tab_names[1])
@@ -410,62 +419,70 @@ class UsbOptimizerPage(ctk.CTkFrame):
         self.refresh()
 
     def refresh(self):
-        drives = UsbDetector.get_removable_drives()
+        drives = UsbDetector.get_removable_drives(force=False)
         # Atualiza combo da aba de desfragmentação
         d_vals = [d["mountpoint"] for d in drives]
-        if d_vals:
-            self.cmb_defrag_drv.configure(values=d_vals)
-            if self.cmb_defrag_drv.get() in ("", t("inst_err_nodrive")):
-                self.cmb_defrag_drv.set(d_vals[0])
-        else:
-            self.cmb_defrag_drv.configure(values=[t("inst_err_nodrive")])
+        if getattr(self, "_last_defrag_vals", None) != d_vals:
+            self._last_defrag_vals = list(d_vals)
+            if d_vals:
+                self.cmb_defrag_drv.configure(values=d_vals)
+                if self.cmb_defrag_drv.get() in ("", t("inst_err_nodrive")):
+                    self.cmb_defrag_drv.set(d_vals[0])
+            else:
+                self.cmb_defrag_drv.configure(values=[t("inst_err_nodrive")])
 
-        # Renderiza lista de unidades OPL
-        for w in self.drives_list.winfo_children():
-            w.destroy()
-        if not drives:
-            ctk.CTkLabel(
-                self.drives_list, text=t("dash_no_usb"),
-                font=("Segoe UI", 13), text_color=cfg.get_color("text_muted")
-            ).pack(pady=50)
+        sig = tuple((d["mountpoint"], d["fstype"], d["used_str"], d["total_str"], d["percent"]) for d in drives)
+        if getattr(self, "_last_usb_page_sig", None) == sig:
             return
+        self._last_usb_page_sig = sig
 
-        for d in drives:
-            mp = d["mountpoint"]
-            opl_info = DriveManager.analyze_opl_structure(mp)
-            card = HoverCard(self.drives_list, fg_color=cfg.get_color("bg_main"))
-            card.pack(fill="x", padx=10, pady=6)
-
-            top_r = ctk.CTkFrame(card, fg_color="transparent")
-            top_r.pack(fill="x", padx=16, pady=(12, 6))
-            ctk.CTkLabel(
-                top_r, text=f"{mp}  [{d['fstype']}]",
-                font=("Consolas", 13, "bold"), text_color=cfg.get_color("text_main")
-            ).pack(side="left")
-            ctk.CTkLabel(
-                top_r, text=f"{d['used_str']} / {d['total_str']}  ({d['free_str']} free)",
-                font=("Consolas", 11), text_color=cfg.get_color("text_muted")
-            ).pack(side="right")
-
-            bar = ctk.CTkProgressBar(card, height=6, progress_color=cfg.get_color("accent"))
-            bar.pack(fill="x", padx=16, pady=(0, 10))
-            bar.set(min(1.0, d["percent"] / 100.0))
-
-            pills_row = ctk.CTkFrame(card, fg_color="transparent")
-            pills_row.pack(fill="x", padx=16, pady=(0, 12))
-            for folder_name, exists in opl_info["folders"].items():
-                col = cfg.get_color("success") if exists else cfg.get_color("text_muted")
-                lbl_txt = f"[{folder_name}]" if exists else f"{folder_name}"
+        # Renderiza lista de unidades OPL atomicamente sem piscar
+        with freeze_redraw(self.drives_list):
+            for w in self.drives_list.winfo_children():
+                w.destroy()
+            if not drives:
                 ctk.CTkLabel(
-                    pills_row, text=lbl_txt, font=("Consolas", 10, "bold" if exists else "normal"), text_color=col
-                ).pack(side="left", padx=(0, 10))
+                    self.drives_list, text=t("dash_no_usb"),
+                    font=("Segoe UI", 13), text_color=cfg.get_color("text_muted")
+                ).pack(pady=50)
+                return
 
-            ctk.CTkButton(
-                pills_row, text=t("usb_fix_btn"), height=28, font=("Segoe UI Semibold", 11),
-                fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
-                corner_radius=cfg.get_radius("button"),
-                command=lambda m=mp: self._fix_opl_folders(m)
-            ).pack(side="right")
+            for d in drives:
+                mp = d["mountpoint"]
+                opl_info = DriveManager.analyze_opl_structure(mp)
+                card = HoverCard(self.drives_list, fg_color=cfg.get_color("bg_main"))
+                card.pack(fill="x", padx=10, pady=6)
+
+                top_r = ctk.CTkFrame(card, fg_color="transparent")
+                top_r.pack(fill="x", padx=16, pady=(12, 6))
+                ctk.CTkLabel(
+                    top_r, text=f"{mp}  [{d['fstype']}]",
+                    font=("Consolas", 13, "bold"), text_color=cfg.get_color("text_main")
+                ).pack(side="left")
+                ctk.CTkLabel(
+                    top_r, text=f"{d['used_str']} / {d['total_str']}  ({d['free_str']} free)",
+                    font=("Consolas", 11), text_color=cfg.get_color("text_muted")
+                ).pack(side="right")
+
+                bar = ctk.CTkProgressBar(card, height=6, progress_color=cfg.get_color("accent"))
+                bar.pack(fill="x", padx=16, pady=(0, 10))
+                bar.set(min(1.0, d["percent"] / 100.0))
+
+                pills_row = ctk.CTkFrame(card, fg_color="transparent")
+                pills_row.pack(fill="x", padx=16, pady=(0, 12))
+                for folder_name, exists in opl_info["folders"].items():
+                    col = cfg.get_color("success") if exists else cfg.get_color("text_muted")
+                    lbl_txt = f"[{folder_name}]" if exists else f"{folder_name}"
+                    ctk.CTkLabel(
+                        pills_row, text=lbl_txt, font=("Consolas", 10, "bold" if exists else "normal"), text_color=col
+                    ).pack(side="left", padx=(0, 10))
+
+                ctk.CTkButton(
+                    pills_row, text=t("usb_fix_btn"), height=28, font=("Segoe UI Semibold", 11),
+                    fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
+                    corner_radius=cfg.get_radius("button"),
+                    command=lambda m=mp: self._fix_opl_folders(m)
+                ).pack(side="right")
 
     def scan_fragmentation(self):
         sound_fx.play_click()
@@ -539,9 +556,13 @@ class UsbOptimizerPage(ctk.CTkFrame):
         self.btn_opt_sel.configure(state="disabled")
         self.btn_opt_all.configure(state="disabled")
         self.prog_defrag.set(0)
+        if hasattr(self.app, "begin_tab_task"):
+            self.app.begin_tab_task("usb")
 
         def on_done(summary):
             def ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("usb")
                 self.btn_opt_sel.configure(state="normal")
                 self.btn_opt_all.configure(state="normal")
                 self.prog_defrag.set(1.0)
@@ -552,10 +573,12 @@ class UsbOptimizerPage(ctk.CTkFrame):
 
         def on_err(err):
             def ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("usb")
                 self.btn_opt_sel.configure(state="normal")
                 self.btn_opt_all.configure(state="normal")
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), err)
+                _report_crit(self.app, "Otimizador USB (Defrag)", err)
             self.app.after(0, ui)
 
         UsbDefragWorker.defragment_files(
@@ -587,6 +610,8 @@ class UsbOptimizerPage(ctk.CTkFrame):
         self.btn_hash.configure(state="disabled")
         self.prog_defrag.set(0)
         self.lbl_defrag_status.configure(text=f"Calculating CRC32 / MD5 / SHA-1: {self.selected_game_item['filename']}...")
+        if hasattr(self.app, "begin_tab_task"):
+            self.app.begin_tab_task("usb")
 
         UsbDefragWorker.compute_hashes(
             self.selected_game_item["path"],
@@ -597,6 +622,8 @@ class UsbOptimizerPage(ctk.CTkFrame):
 
     def _on_hash_done(self, info):
         def _ui():
+            if hasattr(self.app, "end_tab_task"):
+                self.app.end_tab_task("usb")
             self.btn_hash.configure(state="normal")
             self.lbl_defrag_status.configure(text=f"MD5: {info['md5']}")
             sound_fx.play_success()
@@ -605,9 +632,11 @@ class UsbOptimizerPage(ctk.CTkFrame):
 
     def _on_hash_err(self, err):
         def _ui():
+            if hasattr(self.app, "end_tab_task"):
+                self.app.end_tab_task("usb")
             self.btn_hash.configure(state="normal")
             sound_fx.play_error()
-            messagebox.showerror(t("error"), err)
+            _report_crit(self.app, "Verificar Hash (MD5/SHA-1)", err)
         self.app.after(0, _ui)
 
 
@@ -856,7 +885,7 @@ class OplConfigPage(ctk.CTkFrame):
             messagebox.showinfo(t("success"), f"{t('cfg_succ')}\n{saved_path}")
         except Exception as e:
             sound_fx.play_error()
-            messagebox.showerror(t("error"), str(e))
+            _report_crit(self.app, "Configurações OPL (.CFG)", e)
 
 
 class ArtScraperV2Page(ctk.CTkFrame):
@@ -1062,6 +1091,8 @@ class ArtScraperV2Page(ctk.CTkFrame):
         selected_slots = [k for k, v in self.slot_vars.items() if v.get()]
         self.btn_dl.configure(state="disabled")
         self.prog.set(0)
+        if hasattr(self.app, "begin_tab_task"):
+            self.app.begin_tab_task("art")
 
         ArtScraperV2Worker.download_full_kit(
             root, ids, selected_slots, overwrite=False,
@@ -1086,6 +1117,8 @@ class ArtScraperV2Page(ctk.CTkFrame):
 
     def _on_art_all_done(self, _s):
         def _ui():
+            if hasattr(self.app, "end_tab_task"):
+                self.app.end_tab_task("art")
             self.btn_dl.configure(state="normal")
             self.render_preview()
             sound_fx.play_success()
@@ -1094,9 +1127,11 @@ class ArtScraperV2Page(ctk.CTkFrame):
 
     def _on_art_err(self, err):
         def _ui():
+            if hasattr(self.app, "end_tab_task"):
+                self.app.end_tab_task("art")
             self.btn_dl.configure(state="normal")
             sound_fx.play_error()
-            messagebox.showerror(t("error"), err)
+            _report_crit(self.app, "Capas & Artes OPL", err)
         self.app.after(0, _ui)
 
 
@@ -1284,12 +1319,13 @@ class MemoryCardPage(ctk.CTkFrame):
         ).pack(fill="x", padx=18, pady=28)
 
     def switch_mode(self, val):
-        self.frm_exp.grid_forget()
-        self.frm_conv.grid_forget()
-        if val == self.tab_names[0]:
-            self.frm_exp.grid(row=0, column=0, sticky="nsew")
-        else:
-            self.frm_conv.grid(row=0, column=0, sticky="nsew")
+        with freeze_redraw(self.body):
+            self.frm_exp.grid_forget()
+            self.frm_conv.grid_forget()
+            if val == self.tab_names[0]:
+                self.frm_exp.grid(row=0, column=0, sticky="nsew")
+            else:
+                self.frm_conv.grid(row=0, column=0, sticky="nsew")
 
     def open_card_dialog(self, initial_dir=None):
         sound_fx.play_click()
@@ -1318,47 +1354,48 @@ class MemoryCardPage(ctk.CTkFrame):
             self._render_saves_list()
         except Exception as e:
             sound_fx.play_error()
-            messagebox.showerror(t("error"), str(e))
+            _report_crit(self.app, "Memory Card (Leitura)", e)
 
     def _render_saves_list(self):
-        for w in self.saves_scroll.winfo_children():
-            w.destroy()
-        if not self.loaded_saves:
-            ctk.CTkLabel(
-                self.saves_scroll, text=t("mc_empty_card"),
-                font=("Segoe UI", 12), text_color=cfg.get_color("text_muted")
-            ).pack(pady=45)
-            return
+        with freeze_redraw(self.saves_scroll):
+            for w in self.saves_scroll.winfo_children():
+                w.destroy()
+            if not self.loaded_saves:
+                ctk.CTkLabel(
+                    self.saves_scroll, text=t("mc_empty_card"),
+                    font=("Segoe UI", 12), text_color=cfg.get_color("text_muted")
+                ).pack(pady=45)
+                return
 
-        for sv in self.loaded_saves:
-            is_sel = (self.selected_save_dir == sv["dir_name"])
-            row = ctk.CTkFrame(
-                self.saves_scroll,
-                fg_color=cfg.get_color("card_hover") if is_sel else cfg.get_color("bg_main"),
-                corner_radius=cfg.get_radius("chip"),
-                border_width=cfg.get_border_width(),
-                border_color=cfg.get_color("accent") if is_sel else cfg.get_color("border"),
-                height=50
-            )
-            row.pack(fill="x", padx=6, pady=3)
-            row.pack_propagate(False)
+            for sv in self.loaded_saves:
+                is_sel = (self.selected_save_dir == sv["dir_name"])
+                row = ctk.CTkFrame(
+                    self.saves_scroll,
+                    fg_color=cfg.get_color("card_hover") if is_sel else cfg.get_color("bg_main"),
+                    corner_radius=cfg.get_radius("chip"),
+                    border_width=cfg.get_border_width(),
+                    border_color=cfg.get_color("accent") if is_sel else cfg.get_color("border"),
+                    height=50
+                )
+                row.pack(fill="x", padx=6, pady=3)
+                row.pack_propagate(False)
 
-            ctk.CTkFrame(row, width=4, fg_color=cfg.get_color("accent"), corner_radius=0).pack(side="left", fill="y", padx=(0, 10))
-            ctk.CTkLabel(row, text=sv["title"], font=("Segoe UI", 12, "bold"), text_color=cfg.get_color("text_main")).pack(side="left", padx=(0, 10))
-            ctk.CTkLabel(row, text=sv["dir_name"], font=("Consolas", 10, "bold"), text_color=cfg.get_color("highlight")).pack(side="left", padx=(0, 8))
-            ctk.CTkLabel(
-                row, text=f"{sv['files_count']} files • {sv['size_str']} • {sv['modified']}",
-                font=("Consolas", 10), text_color=cfg.get_color("text_muted")
-            ).pack(side="right", padx=14)
+                ctk.CTkFrame(row, width=4, fg_color=cfg.get_color("accent"), corner_radius=0).pack(side="left", fill="y", padx=(0, 10))
+                ctk.CTkLabel(row, text=sv["title"], font=("Segoe UI", 12, "bold"), text_color=cfg.get_color("text_main")).pack(side="left", padx=(0, 10))
+                ctk.CTkLabel(row, text=sv["dir_name"], font=("Consolas", 10, "bold"), text_color=cfg.get_color("highlight")).pack(side="left", padx=(0, 8))
+                ctk.CTkLabel(
+                    row, text=f"{sv['files_count']} files • {sv['size_str']} • {sv['modified']}",
+                    font=("Consolas", 10), text_color=cfg.get_color("text_muted")
+                ).pack(side="right", padx=14)
 
-            def pick(e, dname=sv["dir_name"]):
-                sound_fx.play_click()
-                self.selected_save_dir = dname
-                self._render_saves_list()
+                def pick(e, dname=sv["dir_name"]):
+                    sound_fx.play_click()
+                    self.selected_save_dir = dname
+                    self._render_saves_list()
 
-            row.bind("<Button-1>", pick)
-            for ch in row.winfo_children():
-                ch.bind("<Button-1>", pick)
+                row.bind("<Button-1>", pick)
+                for ch in row.winfo_children():
+                    ch.bind("<Button-1>", pick)
 
     def export_psu_save(self):
         sound_fx.play_click()
@@ -1376,7 +1413,7 @@ class MemoryCardPage(ctk.CTkFrame):
                 NotificationPopup(self.app, f"Exported {os.path.basename(out)}", "success")
             except Exception as e:
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), str(e))
+                _report_crit(self.app, "Memory Card (Exportar .PSU)", e)
 
     def import_psu_save(self):
         sound_fx.play_click()
@@ -1391,7 +1428,7 @@ class MemoryCardPage(ctk.CTkFrame):
                 NotificationPopup(self.app, f"Imported {sname}!", "success")
             except Exception as e:
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), str(e))
+                _report_crit(self.app, "Memory Card (Importar .PSU)", e)
 
     def delete_selected_save(self):
         sound_fx.play_click()
@@ -1403,7 +1440,7 @@ class MemoryCardPage(ctk.CTkFrame):
                 self.load_card_path(self.current_card_path)
             except Exception as e:
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), str(e))
+                _report_crit(self.app, "Memory Card (Excluir Save)", e)
 
     def browse_conv_src(self):
         sound_fx.play_click()
@@ -1440,17 +1477,23 @@ class MemoryCardPage(ctk.CTkFrame):
             return
         want_ecc = ".ps2" in self.var_conv_mode.get()
         self.prog_mc.set(0)
+        if hasattr(self.app, "begin_tab_task"):
+            self.app.begin_tab_task("mc")
 
         def _conv_done(p):
             def _ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("mc")
                 sound_fx.play_success()
                 messagebox.showinfo(t("success"), f"{t('iso_succ')}\n{p}")
             self.app.after(0, _ui)
 
         def _conv_err(e):
             def _ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("mc")
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), e)
+                _report_crit(self.app, "Conversor de Memory Card", e)
             self.app.after(0, _ui)
 
         MemoryCardManager.convert_card(
@@ -1482,7 +1525,7 @@ class MemoryCardPage(ctk.CTkFrame):
                 NotificationPopup(self.app, f"Created {os.path.basename(out)}", "success")
             except Exception as e:
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), str(e))
+                _report_crit(self.app, "Memory Card (Criar Cartão)", e)
 
 
 class PopStarterPage(ctk.CTkFrame):
@@ -1583,9 +1626,13 @@ class PopStarterPage(ctk.CTkFrame):
             return
         self.btn_conv.configure(state="disabled")
         self.prog.set(0)
+        if hasattr(self.app, "begin_tab_task"):
+            self.app.begin_tab_task("pops")
 
         def _done(out_vcd):
             def _ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("pops")
                 self.btn_conv.configure(state="normal")
                 self.prog.set(1.0)
                 sound_fx.play_success()
@@ -1595,9 +1642,11 @@ class PopStarterPage(ctk.CTkFrame):
 
         def _err(e):
             def _ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("pops")
                 self.btn_conv.configure(state="normal")
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), e)
+                _report_crit(self.app, "PS1 POPStarter (.VCD)", e)
             self.app.after(0, _ui)
 
         PopStarterConverter.convert_to_downloads(
@@ -1696,9 +1745,13 @@ class IsoPatcherV2Page(ctk.CTkFrame):
         sound_fx.play_click()
         self.btn_run.configure(state="disabled")
         self.prog.set(0)
+        if hasattr(self.app, "begin_tab_task"):
+            self.app.begin_tab_task("patcher")
 
         def _done(rep):
             def _ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("patcher")
                 self.btn_run.configure(state="normal")
                 sound_fx.play_success()
                 messagebox.showinfo(t("success"), f"{t('patch_success')}\n\n{rep}")
@@ -1706,9 +1759,11 @@ class IsoPatcherV2Page(ctk.CTkFrame):
 
         def _err(e):
             def _ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("patcher")
                 self.btn_run.configure(state="normal")
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), e)
+                _report_crit(self.app, "Patcher 16:9 & NTSC", e)
             self.app.after(0, _ui)
 
         WidescreenNtscPatcher.patch_iso(
@@ -1836,11 +1891,15 @@ class IsoStudioPage(ctk.CTkFrame):
 
         self.btn_action.configure(state="disabled")
         self.prog.set(0)
+        if hasattr(self.app, "begin_tab_task"):
+            self.app.begin_tab_task("iso")
 
         on_p = lambda v: self.app.after(0, lambda: self.prog.set(v))
 
         def on_ok(_res):
             def _ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("iso")
                 self.btn_action.configure(state="normal")
                 self.prog.set(1.0)
                 sound_fx.play_success()
@@ -1849,9 +1908,11 @@ class IsoStudioPage(ctk.CTkFrame):
 
         def on_err(e):
             def _ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("iso")
                 self.btn_action.configure(state="normal")
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), str(e))
+                _report_crit(self.app, "Estúdio ISO / ZSO", e)
             self.app.after(0, _ui)
 
         if self.cur_mode_idx == 0:

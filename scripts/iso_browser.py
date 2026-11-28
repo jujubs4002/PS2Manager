@@ -541,7 +541,11 @@ class IsoDownloadBrowserPage(ctk.CTkFrame):
     # Download State Management & Close-Protection Lock
     # ------------------------------------------------------------------
     def _sync_download_ui(self):
-        self.app.active_downloads = len(self._active_downloads)
+        prev_cnt = getattr(self.app, "active_downloads", 0)
+        new_cnt = len(self._active_downloads)
+        self.app.active_downloads = new_cnt
+        if prev_cnt > 0 and new_cnt == 0 and hasattr(self.app, "on_tab_idle_check"):
+            self.app.after(150, lambda: self.app.on_tab_idle_check("iso_dl"))
         if not self.winfo_exists():
             return
         if not self._active_downloads:

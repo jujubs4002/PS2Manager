@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
+import stat
 import time
 import shutil
 import ctypes
@@ -10,8 +11,47 @@ import subprocess
 import zipfile
 import hashlib
 import re
+import contextlib
 import customtkinter as ctk
 from tkinter import messagebox, filedialog
+
+
+@contextlib.contextmanager
+def _freeze_redraw(widget):
+    hwnd = 0
+    if sys.platform == "win32" and widget is not None:
+        try:
+            if widget.winfo_exists() and widget.winfo_ismapped():
+                u32 = ctypes.windll.user32
+                wid = widget.winfo_id()
+                if widget is widget.winfo_toplevel():
+                    u32.GetParent.restype = ctypes.c_void_p
+                    hwnd = int(u32.GetParent(wid) or wid)
+                else:
+                    hwnd = int(wid)
+        except Exception:
+            hwnd = 0
+    if not hwnd:
+        yield
+        return
+    u32 = ctypes.windll.user32
+    try:
+        u32.SendMessageW(ctypes.c_void_p(hwnd), 0x000B, 0, 0)
+    except Exception:
+        pass
+    try:
+        yield
+        if widget.winfo_exists():
+            try:
+                widget.update_idletasks()
+            except Exception:
+                pass
+    finally:
+        try:
+            u32.SendMessageW(ctypes.c_void_p(hwnd), 0x000B, 1, 0)
+            u32.RedrawWindow(ctypes.c_void_p(hwnd), None, None, 0x0585)
+        except Exception:
+            pass
 
 try:
     import winsound
@@ -73,7 +113,7 @@ TRANSLATIONS = {
         "info_current": "Versão Instalada:",
         "info_target": "Versão do Pacote:",
         "info_none": "Nenhuma (Não instalado)",
-        "highlights_title": "Destaques da Versão 1.9:",
+        "highlights_title": "Destaques da Versão 1.10:",
         "feat_1": "• Suporte a 6 idiomas (PT_BR, PT, EN, ES, RU, JA)",
         "feat_2": "• Gravador de DVD integrado para mídias físicas de PS2",
         "feat_3": "• Fila de instalação de jogos em lote (Batch)",
@@ -93,7 +133,7 @@ TRANSLATIONS = {
         "installing_desc": "Aguarde enquanto os arquivos são extraídos e configurados.",
         "status_ready": "Pronto para iniciar.",
         "status_closing": "Encerrando instâncias em execução do PS2Manager...",
-        "status_clean": "Removendo versão anterior...",
+        "status_clean": "Limpando pasta de instalação anterior (preservando dados do usuário)...",
         "status_calc": "Calculando estrutura do pacote...",
         "status_extracting": "Extraindo",
         "status_appdata": "Atualizando chave e biblioteca no AppData...",
@@ -101,7 +141,7 @@ TRANSLATIONS = {
         "status_registry": "Registrando programa no Painel de Controle...",
         "status_success": "Instalação concluída.",
         "finish_title": "Instalação Concluída",
-        "finish_desc": "O PS2Manager v1.9 foi instalado e está pronto para uso.",
+        "finish_desc": "O PS2Manager v1.10 foi instalado e está pronto para uso.",
         "finish_path": "Local de Instalação:",
         "finish_ver": "Versão Ativa:",
         "btn_next": "Avançar >",
@@ -134,7 +174,7 @@ TRANSLATIONS = {
         "info_current": "Versão Instalada:",
         "info_target": "Versão do Pacote:",
         "info_none": "Nenhuma (Não instalado)",
-        "highlights_title": "Destaques da Versão 1.9:",
+        "highlights_title": "Destaques da Versão 1.10:",
         "feat_1": "• Suporte a 6 idiomas (PT_BR, PT, EN, ES, RU, JA)",
         "feat_2": "• Gravador de DVD integrado para suportes físicos de PS2",
         "feat_3": "• Fila de instalação de jogos em lote (Batch)",
@@ -162,7 +202,7 @@ TRANSLATIONS = {
         "status_registry": "A registar programa no Painel de Controlo...",
         "status_success": "Instalação concluída.",
         "finish_title": "Instalação Concluída",
-        "finish_desc": "O PS2Manager v1.9 foi instalado e está pronto a ser utilizado.",
+        "finish_desc": "O PS2Manager v1.10 foi instalado e está pronto a ser utilizado.",
         "finish_path": "Local de Instalação:",
         "finish_ver": "Versão Ativa:",
         "btn_next": "Avançar >",
@@ -195,7 +235,7 @@ TRANSLATIONS = {
         "info_current": "Currently Installed:",
         "info_target": "Package Version:",
         "info_none": "None (Not installed)",
-        "highlights_title": "What's New in Version 1.9:",
+        "highlights_title": "What's New in Version 1.10:",
         "feat_1": "• Full support for 6 languages (PT_BR, PT, EN, ES, RU, JA)",
         "feat_2": "• Integrated physical DVD burning engine with speed control",
         "feat_3": "• Batch game installation queue system",
@@ -223,7 +263,7 @@ TRANSLATIONS = {
         "status_registry": "Registering in Windows Control Panel...",
         "status_success": "Installation completed.",
         "finish_title": "Installation Completed",
-        "finish_desc": "PS2Manager v1.9 has been installed and is ready to use.",
+        "finish_desc": "PS2Manager v1.10 has been installed and is ready to use.",
         "finish_path": "Install Path:",
         "finish_ver": "Active Version:",
         "btn_next": "Next >",
@@ -256,7 +296,7 @@ TRANSLATIONS = {
         "info_current": "Versión Instalada:",
         "info_target": "Versión del Paquete:",
         "info_none": "Ninguna (No instalado)",
-        "highlights_title": "Novedades de la Versión 1.9:",
+        "highlights_title": "Novedades de la Versión 1.10:",
         "feat_1": "• Soporte para 6 idiomas (PT_BR, PT, EN, ES, RU, JA)",
         "feat_2": "• Grabador de DVD integrado con selector de velocidad",
         "feat_3": "• Cola de instalación de juegos en lote (Batch)",
@@ -284,7 +324,7 @@ TRANSLATIONS = {
         "status_registry": "Registrando aplicación en Panel de Control...",
         "status_success": "Instalación completada.",
         "finish_title": "Instalación Completada",
-        "finish_desc": "PS2Manager v1.9 se ha instalado y está listo para usarse.",
+        "finish_desc": "PS2Manager v1.10 se ha instalado y está listo para usarse.",
         "finish_path": "Ruta de Instalación:",
         "finish_ver": "Versión Activa:",
         "btn_next": "Siguiente >",
@@ -317,7 +357,7 @@ TRANSLATIONS = {
         "info_current": "Текущая версия:",
         "info_target": "Версия пакета:",
         "info_none": "Не установлена",
-        "highlights_title": "Что нового в версии 1.9:",
+        "highlights_title": "Что нового в версии 1.10:",
         "feat_1": "• Поддержка 6 языков (PT_BR, PT, EN, ES, RU, JA)",
         "feat_2": "• Встроенная запись DVD с контролем скорости",
         "feat_3": "• Очередь пакетной установки игр (Batch)",
@@ -345,7 +385,7 @@ TRANSLATIONS = {
         "status_registry": "Регистрация в Панели управления...",
         "status_success": "Установка завершена.",
         "finish_title": "Установка завершена",
-        "finish_desc": "PS2Manager v1.9 установлен и готов к использованию.",
+        "finish_desc": "PS2Manager v1.10 установлен и готов к использованию.",
         "finish_path": "Путь установки:",
         "finish_ver": "Активная версия:",
         "btn_next": "Далее >",
@@ -378,7 +418,7 @@ TRANSLATIONS = {
         "info_current": "現在のバージョン:",
         "info_target": "パッケージバージョン:",
         "info_none": "未インストール",
-        "highlights_title": "バージョン1.9の新機能:",
+        "highlights_title": "バージョン1.10の新機能:",
         "feat_1": "• 6言語のサポート (PT_BR, PT, EN, ES, RU, JA)",
         "feat_2": "• 速度調整可能な物理DVD書き込み機能",
         "feat_3": "• ゲームの一括バッチインストール機能",
@@ -406,7 +446,7 @@ TRANSLATIONS = {
         "status_registry": "コントロールパネルに登録中...",
         "status_success": "インストールが完了しました。",
         "finish_title": "インストール完了",
-        "finish_desc": "PS2Manager v1.9がインストールされました。",
+        "finish_desc": "PS2Manager v1.10がインストールされました。",
         "finish_path": "インストール先:",
         "finish_ver": "現在のバージョン:",
         "btn_next": "次へ >",
@@ -589,8 +629,8 @@ def register_uninstall(install_dir, version, display_icon):
 
 class InstallerApp(ctk.CTk):
     def __init__(self):
-        super().__init__()
         ctk.set_appearance_mode("dark")
+        super().__init__()
 
         self.COLORS = {
             "bg_window": "#0D1017",
@@ -623,7 +663,7 @@ class InstallerApp(ctk.CTk):
         self.update_idletasks()
         x = (self.winfo_screenwidth() // 2) - (820 // 2)
         y = (self.winfo_screenheight() // 2) - (540 // 2)
-        self.geometry(f"+{x}+{y}")
+        self.geometry(f"820x540+{x}+{y}")
 
         apply_window_icon(self, self.base_path)
         self.after(100, lambda: apply_window_icon(self, self.base_path))
@@ -667,6 +707,7 @@ class InstallerApp(ctk.CTk):
         self.current_step = 1
         self.setup_layout()
         self.show_step(1)
+        self.update_idletasks()
         self.after(200, self.audio.play_welcome)
 
     def t(self, key):
@@ -688,9 +729,9 @@ class InstallerApp(ctk.CTk):
                 if not clean.startswith("V"):
                     clean = "V" + clean
                 return clean
-            return "V1.9"
+            return "V1.10"
         except Exception:
-            return "V1.9"
+            return "V1.10"
 
     def compare_versions(self, v1, v2):
         if v1 == "None" or v2 == "None":
@@ -833,17 +874,18 @@ class InstallerApp(ctk.CTk):
     def show_step(self, step_num):
         self.current_step = step_num
         self.update_sidebar_indicators(step_num)
-        for w in self.content_frame.winfo_children():
-            w.destroy()
+        with _freeze_redraw(self.content_frame):
+            for w in self.content_frame.winfo_children():
+                w.destroy()
 
-        if step_num == 1:
-            self.render_step_1_welcome()
-        elif step_num == 2:
-            self.render_step_2_options()
-        elif step_num == 3:
-            self.render_step_3_installing()
-        elif step_num == 4:
-            self.render_step_4_finished()
+            if step_num == 1:
+                self.render_step_1_welcome()
+            elif step_num == 2:
+                self.render_step_2_options()
+            elif step_num == 3:
+                self.render_step_3_installing()
+            elif step_num == 4:
+                self.render_step_4_finished()
 
     def render_step_1_welcome(self):
         ctk.CTkLabel(self.content_frame, text=self.t("welcome_title"), font=("Segoe UI Semibold", 20),
@@ -1026,14 +1068,28 @@ class InstallerApp(ctk.CTk):
             self.audio.play_error()
             return
 
-        free_mb = self.get_disk_free_mb(chosen_path)
+        # Safety guard: if user picked a generic parent folder (e.g. C:\Program Files or Desktop)
+        # without an existing PS2Manager install, install into a dedicated PS2Manager subfolder
+        norm_path = os.path.normpath(os.path.abspath(chosen_path))
+        base_low = os.path.basename(norm_path).lower()
+        looks_like_ps2m = (
+            "ps2manager" in base_low
+            or os.path.exists(os.path.join(norm_path, "PS2Manager.exe"))
+            or os.path.exists(os.path.join(norm_path, "ps2manager.py"))
+            or os.path.exists(os.path.join(norm_path, "DO NOT DELETE DATA.JSON.txt"))
+        )
+        if not looks_like_ps2m:
+            norm_path = os.path.join(norm_path, "PS2Manager")
+            self.var_install_path.set(norm_path)
+
+        free_mb = self.get_disk_free_mb(norm_path)
         if free_mb < 200:
             self.audio.play_error()
             msg = self.t("warn_space").format(req=185, free=free_mb)
             messagebox.showerror(self.t("err_title"), msg)
             return
 
-        self.install_dir = chosen_path
+        self.install_dir = norm_path
         self.target_exe = os.path.join(self.install_dir, "PS2Manager.exe")
         self.audio.play_action()
         self.show_step(3)
@@ -1092,21 +1148,163 @@ class InstallerApp(ctk.CTk):
             self.txt_log.see("end")
         self.after(0, _apply)
 
-    def run_installation_thread(self):
-        try:
-            self.update_install_progress(self.t("status_closing"), 0.02)
+    @staticmethod
+    def _force_remove_tree(path: str):
+        def _on_rm_error(func, p, _exc_info):
             try:
-                subprocess.run(["taskkill", "/F", "/IM", "PS2Manager.exe"],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               creationflags=subprocess.CREATE_NO_WINDOW)
+                os.chmod(p, stat.S_IWRITE | stat.S_IREAD)
+                func(p)
             except Exception:
                 pass
-            time.sleep(0.4)
+
+        for _attempt in range(4):
+            if not os.path.exists(path):
+                return
+            try:
+                if os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path, onerror=_on_rm_error)
+                else:
+                    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+                    os.remove(path)
+            except Exception:
+                pass
+            if not os.path.exists(path):
+                return
+            time.sleep(0.25)
+
+    def _clean_install_dir_preserving_userdata(self) -> tuple[str | None, list[tuple[str, str]]]:
+        """
+        Completely wipes EVERY program file/folder inside self.install_dir for a spotless
+        clean installation instead of overwriting old files, while preserving any user data
+        (data.json, userdata.ps2mg, saves, games, PCSX2 BIOS/memcards/sstates/inis/cheats).
+        """
+        preserved: list[tuple[str, str]] = []
+        if not os.path.exists(self.install_dir):
+            return None, preserved
+
+        protected_root_files = {
+            "data.json", "userdata.ps2mg", "config.json", "settings.json",
+            "session_detailed.log"
+        }
+        protected_root_dirs = {
+            "userdata", "user_data", "saves", "games", "isos",
+            "downloads", "backups", "art", "cht"
+        }
+        protected_pcsx2_dirs = {
+            "bios", "memcards", "sstates", "savestates", "inis",
+            "cheats", "cheats_ws", "snaps", "textures", "covers", "cache"
+        }
+
+        staging_dir = os.path.normpath(self.install_dir) + f".__ps2m_userdata_tmp_{os.getpid()}"
+        preserve_enabled = bool(self.var_keep_data.get())
+
+        def _stage_item(rel_path: str):
+            src = os.path.join(self.install_dir, rel_path)
+            if not os.path.exists(src):
+                return
+            os.makedirs(staging_dir, exist_ok=True)
+            dst = os.path.join(staging_dir, rel_path)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            try:
+                shutil.move(src, dst)
+                preserved.append((rel_path, dst))
+            except Exception:
+                try:
+                    if os.path.isdir(src):
+                        shutil.copytree(src, dst, dirs_exist_ok=True)
+                    else:
+                        shutil.copy2(src, dst)
+                    preserved.append((rel_path, dst))
+                except Exception:
+                    pass
+
+        if preserve_enabled:
+            try:
+                for entry in os.listdir(self.install_dir):
+                    low = entry.lower()
+                    full = os.path.join(self.install_dir, entry)
+                    if os.path.isdir(full) and low in protected_root_dirs:
+                        _stage_item(entry)
+                    elif os.path.isfile(full) and (
+                        low in protected_root_files
+                        or low.endswith(".ps2mg")
+                        or low.startswith("custom_bg.")
+                    ):
+                        _stage_item(entry)
+            except Exception:
+                pass
+
+            pcsx2_dir = os.path.join(self.install_dir, "pcsx2")
+            if os.path.isdir(pcsx2_dir):
+                try:
+                    for sub in os.listdir(pcsx2_dir):
+                        if sub.lower() in protected_pcsx2_dirs:
+                            _stage_item(os.path.join("pcsx2", sub))
+                except Exception:
+                    pass
+
+        # Clean wipe of EVERY remaining file & subfolder inside install_dir (no overwriting!)
+        try:
+            for entry in os.listdir(self.install_dir):
+                self._force_remove_tree(os.path.join(self.install_dir, entry))
+        except Exception:
+            pass
+        self._force_remove_tree(self.install_dir)
+        time.sleep(0.25)
+
+        return (staging_dir if preserved else None), preserved
+
+    def _restore_preserved_userdata(self, staging_dir: str | None, preserved: list[tuple[str, str]]):
+        if not staging_dir or not preserved:
+            return
+        for rel_path, staged_path in preserved:
+            if not os.path.exists(staged_path):
+                continue
+            dst = os.path.join(self.install_dir, rel_path)
+            try:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                if os.path.isdir(staged_path):
+                    if os.path.exists(dst):
+                        shutil.copytree(staged_path, dst, dirs_exist_ok=True)
+                        self._force_remove_tree(staged_path)
+                    else:
+                        shutil.move(staged_path, dst)
+                else:
+                    shutil.move(staged_path, dst)
+            except Exception:
+                pass
+        self._force_remove_tree(staging_dir)
+
+    def _clear_stale_live_patch(self):
+        """Removes old hot-patch overlays from AppData while keeping all user data intact."""
+        app_data_dir = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "PS2Manager")
+        live_patch = os.path.join(app_data_dir, "live_patch")
+        if os.path.isdir(live_patch):
+            self._force_remove_tree(live_patch)
+
+    def run_installation_thread(self):
+        staging_dir = None
+        preserved_items: list[tuple[str, str]] = []
+        try:
+            self.update_install_progress(self.t("status_closing"), 0.02)
+            for proc_name in ("PS2Manager.exe", "pcsx2.exe"):
+                try:
+                    subprocess.run(
+                        ["taskkill", "/F", "/IM", proc_name],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        creationflags=subprocess.CREATE_NO_WINDOW
+                    )
+                except Exception:
+                    pass
+            time.sleep(0.5)
 
             if os.path.exists(self.install_dir):
                 self.update_install_progress(self.t("status_clean"), 0.05)
-                shutil.rmtree(self.install_dir, ignore_errors=True)
-                time.sleep(0.3)
+                staging_dir, preserved_items = self._clean_install_dir_preserving_userdata()
+                if preserved_items:
+                    self.update_install_progress(
+                        f"Dados do usuário preservados ({len(preserved_items)} item(ns))", 0.06
+                    )
 
             os.makedirs(self.install_dir, exist_ok=True)
             self.update_install_progress(self.t("status_calc"), 0.08)
@@ -1186,8 +1384,16 @@ class InstallerApp(ctk.CTk):
                 except Exception:
                     pass
 
+            if preserved_items:
+                self.update_install_progress("Restaurando dados preservados do usuário...", 0.87)
+                self._restore_preserved_userdata(staging_dir, preserved_items)
+                staging_dir = None
+                preserved_items = []
+
+            self._clear_stale_live_patch()
+
             if self.var_keep_data.get():
-                self.update_install_progress(self.t("status_appdata"), 0.88)
+                self.update_install_progress(self.t("status_appdata"), 0.89)
                 self.patch_appdata_ps2mg()
                 time.sleep(0.3)
 
@@ -1216,6 +1422,13 @@ class InstallerApp(ctk.CTk):
             self.after(0, lambda: self.show_step(4))
 
         except Exception as e:
+            # Never leave user data stranded in staging folder if install failed
+            if staging_dir and preserved_items:
+                try:
+                    os.makedirs(self.install_dir, exist_ok=True)
+                    self._restore_preserved_userdata(staging_dir, preserved_items)
+                except Exception:
+                    pass
             self.audio.play_error()
             self.update_install_progress(f"ERRO: {str(e)}", 1.0)
             self.after(0, lambda: messagebox.showerror(self.t("err_title"), str(e)))

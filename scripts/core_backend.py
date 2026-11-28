@@ -106,21 +106,225 @@ def run_watchdog_loop(pid, lock_file, warn_msg):
                 pass
 
 
+import contextlib
+import platform
+import traceback
+
+_FREEZE_DEPTH: dict[int, int] = {}
+
+
+@contextlib.contextmanager
+def freeze_redraw(widget, flush_idletasks: bool = True):
+    """
+    Suspends Win32 GDI repainting (WM_SETREDRAW) while Tkinter/CustomTkinter
+    rebuilds or swaps child widgets, then flushes geometry + CTk canvases
+    and blits everything in a single atomic frame with zero flicker.
+    """
+    hwnd = 0
+    if sys.platform == "win32" and widget is not None:
+        try:
+            if widget.winfo_exists() and widget.winfo_ismapped():
+                u32 = ctypes.windll.user32
+                wid = widget.winfo_id()
+                if widget is widget.winfo_toplevel():
+                    u32.GetParent.restype = ctypes.c_void_p
+                    hwnd = int(u32.GetParent(wid) or wid)
+                else:
+                    hwnd = int(wid)
+        except Exception:
+            hwnd = 0
+
+    if not hwnd:
+        yield
+        return
+
+    u32 = ctypes.windll.user32
+    WM_SETREDRAW = 0x000B
+    RDW_FLAGS = 0x0004 | 0x0400 | 0x0001 | 0x0080 | 0x0100  # ERASE|FRAME|INVALIDATE|ALLCHILDREN|UPDATENOW
+
+    depth = _FREEZE_DEPTH.get(hwnd, 0)
+    _FREEZE_DEPTH[hwnd] = depth + 1
+    if depth == 0:
+        try:
+            u32.SendMessageW(ctypes.c_void_p(hwnd), WM_SETREDRAW, 0, 0)
+        except Exception:
+            pass
+    try:
+        yield
+        if flush_idletasks and widget.winfo_exists():
+            try:
+                widget.update_idletasks()
+            except Exception:
+                pass
+    finally:
+        rem = _FREEZE_DEPTH.get(hwnd, 1) - 1
+        if rem <= 0:
+            _FREEZE_DEPTH.pop(hwnd, None)
+            try:
+                u32.SendMessageW(ctypes.c_void_p(hwnd), WM_SETREDRAW, 1, 0)
+                u32.RedrawWindow(ctypes.c_void_p(hwnd), None, None, RDW_FLAGS)
+            except Exception:
+                pass
+        else:
+            _FREEZE_DEPTH[hwnd] = rem
+
+
 class AppLogger:
     def __init__(self):
-        self.logs = []
-        self.log("ps2manager v1.9 ready", "INFO")
+        self._lock = threading.Lock()
+        self.logs: list[str] = []
+        self.active_tab: str = "startup"
+        self.session_start: float = time.time()
+        self._session_file = os.path.join(APP_DATA_DIR, "session_detailed.log")
+        self._init_session_header()
 
-    def log(self, msg, level="INFO"):
-        timestamp = time.strftime('%Y-%m-%d %H:%M:%S')
-        entry = f"[{timestamp}] [{level}] {msg}"
-        self.logs.append(entry)
-        if len(self.logs) > 1000:
-            del self.logs[:200]
+    def _collect_system_header(self) -> list[str]:
+        lines = [
+            "========================================================================",
+            "  PS2MANAGER - LOG DETALHADO DE SESSÃO (DIAGNÓSTICO COMPLETO)",
+            "========================================================================",
+            f"Início da Sessão : {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(self.session_start))}",
+            f"Versão App       : V1.10 ({'EXE Compilado' if getattr(sys, 'frozen', False) else 'Script Python'})",
+            f"PID              : {os.getpid()}",
+            f"Sistema          : {platform.system()} {platform.release()} ({platform.version()})",
+            f"Arquitetura      : OS={get_system_arch()} | Python={get_python_arch()} ({platform.python_version()})",
+            f"Legacy Windows   : {is_legacy_windows()}",
+            f"Diretório Base   : {BASE_DIR}",
+            f"Diretório Dados  : {APP_DATA_DIR}",
+        ]
+        try:
+            vm = psutil.virtual_memory()
+            lines.append(
+                f"CPU / RAM        : {psutil.cpu_count(logical=True)} threads | "
+                f"RAM Total: {vm.total / (1024**3):.2f} GB | Livre: {vm.available / (1024**3):.2f} GB ({vm.percent:.1f}% uso)"
+            )
+        except Exception:
+            pass
+        lines.append("========================================================================")
+        return lines
+
+    def _init_session_header(self):
+        hdr = self._collect_system_header()
+        with self._lock:
+            self.logs.extend(hdr)
+            try:
+                with open(self._session_file, "w", encoding="utf-8") as f:
+                    f.write("\n".join(hdr) + "\n")
+            except Exception:
+                pass
+        self.log("PS2Manager V1.10 inicializado e monitorando eventos detalhados", "INFO", component="BOOT")
+
+    def set_active_tab(self, tab_key: str):
+        prev = self.active_tab
+        self.active_tab = str(tab_key or "unknown")
+        if prev != self.active_tab:
+            self.log(f"Troca de aba: {prev} -> {self.active_tab}", "NAV", component="UI")
+
+    def log(self, msg, level="INFO", component="APP", details=None):
+        now = time.time()
+        ms = int((now - int(now)) * 1000)
+        timestamp = f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(now))}.{ms:03d}"
+        th_name = threading.current_thread().name
+        det_str = ""
+        if isinstance(details, dict) and details:
+            pairs = []
+            for k, v in details.items():
+                val_s = str(v).replace("\n", " ").strip()
+                if len(val_s) > 180:
+                    val_s = val_s[:177] + "..."
+                pairs.append(f"{k}={val_s}")
+            det_str = " | " + ", ".join(pairs)
+        entry = f"[{timestamp}] [{str(level).upper():<5}] [{th_name}] [Tab:{self.active_tab}] [{component}] {msg}{det_str}"
+        with self._lock:
+            self.logs.append(entry)
+            if len(self.logs) > 4000:
+                del self.logs[20:520]
+            try:
+                with open(self._session_file, "a", encoding="utf-8") as f:
+                    f.write(entry + "\n")
+            except Exception:
+                pass
         try:
             print(entry)
         except Exception:
             pass
+
+    def log_event(self, component: str, action: str, **details):
+        self.log(action, level="EVENT", component=component, details=details if details else None)
+
+    def _runtime_snapshot(self) -> list[str]:
+        uptime = max(0.0, time.time() - self.session_start)
+        snap = [
+            "",
+            "--- SNAPSHOT DO SISTEMA NO MOMENTO DO RELATÓRIO ---",
+            f"Uptime da Sessão : {uptime:.1f}s",
+            f"Aba Ativa        : {self.active_tab}",
+            f"Transfer Busy    : {TransferLockManager.is_busy() if 'TransferLockManager' in globals() else 'N/A'}",
+            f"Threads Ativas   : {threading.active_count()} ({', '.join(t.name for t in threading.enumerate()[:12])})",
+        ]
+        try:
+            proc = psutil.Process(os.getpid())
+            rss_mb = proc.memory_info().rss / (1024 * 1024)
+            vm = psutil.virtual_memory()
+            snap.append(f"Memória Processo : {rss_mb:.1f} MB RSS | RAM Livre OS: {vm.available / (1024**3):.2f} GB")
+        except Exception:
+            pass
+        try:
+            if "db" in globals():
+                c = db.config
+                snap.append(
+                    f"Config Ativa     : theme={c.get('theme')} | lang={c.get('language')} | "
+                    f"potato={c.get('laptop_mode')} | anim={c.get('animations')} | "
+                    f"ps2={c.get('ps2_type')}/{c.get('ps2_model')} | lib_games={len(db.library)}"
+                )
+        except Exception:
+            pass
+        return snap
+
+    def build_critical_report_log(self, source: str, error_text: str, tb_text: str = "") -> str:
+        """
+        Returns the ENTIRE detailed session log up to the crash/failure point,
+        with the exact error wrapped inside:
+            ------ERRO AQUI-------
+            (erro)
+            ------FIM DO ERRO-------
+        """
+        err_clean = str(error_text or "Erro desconhecido").strip()
+        tb_clean = str(tb_text or "").strip()
+        ts_now = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+        th_name = threading.current_thread().name
+
+        err_lines = [
+            "------ERRO AQUI-------",
+            f"Timestamp   : {ts_now}",
+            f"Origem      : {source}",
+            f"Aba Ativa   : {self.active_tab}",
+            f"Thread      : {th_name}",
+            f"Erro        : {err_clean}",
+        ]
+        if tb_clean and tb_clean != "NoneType: None":
+            err_lines.append("Traceback Completo:")
+            err_lines.append(tb_clean)
+        err_lines.append("------FIM DO ERRO-------")
+        err_block = "\n".join(err_lines)
+
+        with self._lock:
+            self.logs.append(err_block)
+            try:
+                with open(self._session_file, "a", encoding="utf-8") as f:
+                    f.write("\n" + err_block + "\n")
+            except Exception:
+                pass
+            full_lines = list(self.logs)
+
+        full_lines.extend(self._runtime_snapshot())
+        return "\n".join(full_lines)
+
+    def get_full_log_text(self) -> str:
+        with self._lock:
+            lines = list(self.logs)
+        lines.extend(self._runtime_snapshot())
+        return "\n".join(lines)
 
     def export(self):
         try:
@@ -128,7 +332,8 @@ class AppLogger:
             os.makedirs(desktop, exist_ok=True)
             filename = os.path.join(desktop, f"PS2Manager_Diagnostic_Report_{int(time.time())}.log")
             with open(filename, "w", encoding="utf-8") as f:
-                f.write("\n".join(self.logs))
+                f.write(self.get_full_log_text())
+            self.log(f"Log diagnóstico exportado para: {filename}", "INFO", component="LOGGER")
             return filename
         except Exception:
             return None
@@ -175,7 +380,7 @@ except Exception:
     WIN32COM_SUPPORT = False
 
 APP_NAME = "PS2 MANAGER"
-APP_VERSION = "V1.9"
+APP_VERSION = "V1.10"
 VERSION_COLOR_CODE = '9'
 
 THEMES = {
@@ -527,7 +732,7 @@ TRANSLATIONS = {
     "roadmap_cur": ["CURRENT VERSION", "VERSÃO ATUAL", "VERSÃO ATUAL", "VERSIÓN ACTUAL", "ТЕКУЩАЯ ВЕРСИЯ", "現在のバージョン"],
 
     # Setup inicial
-    "setup_welcome": ["Welcome to PS2Manager V1.9", "Bem-vindo ao PS2Manager V1.9", "Bem-vindo ao PS2Manager V1.9", "Bienvenido a PS2Manager V1.9", "Добро пожаловать в PS2Manager V1.9", "PS2Manager V1.9へようこそ"],
+    "setup_welcome": ["Welcome to PS2Manager V1.10", "Bem-vindo ao PS2Manager V1.10", "Bem-vindo ao PS2Manager V1.10", "Bienvenido a PS2Manager V1.10", "Добро пожаловать в PS2Manager V1.10", "PS2Manager V1.10へようこそ"],
     "setup_continue": ["CONTINUE", "CONTINUAR", "CONTINUAR", "CONTINUAR", "ПРОДОЛЖИТЬ", "次へ進む"],
     "setup_lang": ["Select your language:", "Selecione o seu idioma:", "Selecione o seu idioma:", "Selecciona tu idioma:", "Выберите ваш язык:", "言語を選択してください:"],
     "setup_model": ["Select your PS2 model:", "Qual o modelo do seu PS2?", "Qual o modelo da sua PS2?", "¿Cuál es el modelo de tu PS2?", "Модель вашей PS2:", "PS2本体の型番:"],
@@ -636,7 +841,89 @@ TRANSLATIONS = {
         "Quiero desactivar esto sin activar sub-opciones",
         "Отключить это без включения под-опций",
         "サブオプションを有効にせず無効化する"
-    ]
+    ],
+
+    # Bloqueio Remoto, Patch Obrigatório, Manutenção de Abas e Feedback (v1.10)
+    "blk_title": ["Access Blocked", "Acesso Bloqueado", "Acesso Bloqueado", "Acceso Bloqueado", "Доступ заблокирован", "アクセスがブロックされました"],
+    "blk_default_msg": [
+        "PS2Manager access has been temporarily blocked by the developer.",
+        "O acesso ao PS2Manager foi bloqueado pelo desenvolvedor.",
+        "O acesso ao PS2Manager foi bloqueado pelo programador.",
+        "El acceso a PS2Manager ha sido bloqueado por el desarrollador.",
+        "Доступ к PS2Manager был заблокирован разработчиком.",
+        "PS2Managerへのアクセスは開発者によってブロックされました。"
+    ],
+    "blk_btn_close": ["Close App", "Fechar App", "Fechar App", "Cerrar App", "Закрыть приложение", "アプリを閉じる"],
+
+    "patch_avail_title": [
+        "Patch available! Update",
+        "Patch disponível! Atualize",
+        "Patch disponível! Atualize",
+        "¡Parche disponible! Actualiza",
+        "Доступен патч! Обновите",
+        "パッチが利用可能です！更新してください"
+    ],
+    "patch_mandatory_hint": [
+        "This patch is mandatory and must be installed to continue.",
+        "Este patch é obrigatório e precisa ser baixado para continuar.",
+        "Este patch é obrigatório e tem de ser transferido para continuar.",
+        "Este parche es obligatorio y debe descargarse para continuar.",
+        "Этот патч обязателен для установки.",
+        "このパッチの適用は必須です。"
+    ],
+    "patch_btn_download": ["Download", "Download", "Transferir", "Descargar", "Скачать", "ダウンロード"],
+    "patch_downloading": ["Downloading patch...", "Baixando patch...", "A transferir patch...", "Descargando parche...", "Загрузка патча...", "パッチをダウンロード中..."],
+    "patch_applying": ["Applying patch...", "Aplicando patch...", "A aplicar patch...", "Aplicando parche...", "Применение патча...", "パッチを適用中..."],
+    "patch_restarting": ["Patch installed! Restarting...", "Patch instalado! Reiniciando...", "Patch instalado! A reiniciar...", "¡Parche instalado! Reiniciando...", "Патч установлен! Перезапуск...", "パッチ適用完了！再起動中..."],
+
+    "tab_maint_msg": [
+        "Under maintenance, will be fixed soon",
+        "Em manutenção, será corrigido em breve",
+        "Em manutenção, será corrigido em breve",
+        "En mantenimiento, se corregirá pronto",
+        "На техническом обслуживании, скоро будет исправлено",
+        "メンテナンス中です。まもなく修正されます"
+    ],
+
+    "fb_btn": ["Send Feedback", "Enviar Feedback", "Enviar Feedback", "Enviar Comentarios", "Отправить отзыв", "フィードバックを送信"],
+    "fb_title": ["Send Feedback", "Enviar Feedback", "Enviar Feedback", "Enviar Comentarios", "Отправить отзыв", "フィードバックを送信"],
+    "fb_sub": [
+        "Write a message, bug report, or suggestion directly to the PS2Manager developer:",
+        "Escreva uma mensagem, relato de bug ou sugestão direto para o desenvolvedor:",
+        "Escreva uma mensagem, relato de erro ou sugestão diretamente para o programador:",
+        "Escribe un mensaje, reporte de error o sugerencia directamente al desarrollador:",
+        "Напишите сообщение, отчёт об ошибке или предложение напрямую разработчику:",
+        "開発者へ直接メッセージ・バグ報告・要望を送信できます："
+    ],
+    "fb_send_btn": ["Send Feedback", "Enviar Feedback", "Enviar Feedback", "Enviar", "Отправить", "送信"],
+    "fb_sending": ["Sending...", "Enviando...", "A enviar...", "Enviando...", "Отправка...", "送信中..."],
+    "fb_sent_ok": ["Feedback sent! Thank you.", "Feedback enviado com sucesso!", "Feedback enviado com sucesso!", "¡Feedback enviado con éxito!", "Отзыв отправлен!", "フィードバックを送信しました！"],
+    "fb_send_err": ["Failed to send feedback", "Erro ao enviar feedback", "Erro ao enviar feedback", "Error al enviar feedback", "Ошибка отправки отзыва", "送信に失敗しました"],
+    "fb_empty_err": ["Please type a message first.", "Digite uma mensagem antes de enviar.", "Escreva uma mensagem antes de enviar.", "Escribe un mensaje primero.", "Сначала введите сообщение.", "メッセージを入力してください。"],
+
+    # Relatório de Erro Crítico (Log Detalhado)
+    "crash_prompt_title": ["Critical Error", "Erro Crítico", "Erro Crítico", "Error Crítico", "Критическая ошибка", "重大なエラー"],
+    "crash_prompt_q": [
+        "Do you want to send this error to be fixed?",
+        "Deseja enviar esse erro para conserto?",
+        "Deseja enviar esse erro para conserto?",
+        "¿Deseas enviar este error para su corrección?",
+        "Отправить отчет об этой ошибке для исправления?",
+        "このエラーを修正のために送信しますか？"
+    ],
+    "crash_prompt_sub": [
+        "A detailed technical log will be sent to the developer with the exact location of the error.",
+        "Um log técnico detalhado será enviado ao desenvolvedor marcando exatamente onde o erro aconteceu.",
+        "Será enviado um registo técnico detalhado ao programador indicando exatamente onde o erro ocorreu.",
+        "Se enviará un registro técnico detallado al desarrollador indicando exactamente dónde ocurrió el error.",
+        "Разработчику будет отправлен подробный журнал с точным местом ошибки.",
+        "エラー発生箇所を明示した詳細ログが開発者へ送信されます。"
+    ],
+    "btn_yes": ["Yes", "Sim", "Sim", "Sí", "Да", "はい"],
+    "btn_no": ["No", "Não", "Não", "No", "Нет", "いいえ"],
+    "crash_sending": ["Sending detailed log...", "Enviando log detalhado...", "A enviar log detalhado...", "Enviando registro...", "Отправка журнала...", "詳細ログを送信中..."],
+    "crash_sent_ok": ["Error report sent! Thank you.", "Relatório de erro enviado para conserto!", "Relatório de erro enviado!", "¡Reporte enviado para corrección!", "Отчет об ошибке отправлен!", "エラーレポートを送信しました！"],
+    "crash_sent_err": ["Could not send error report.", "Não foi possível enviar o relatório de erro.", "Não foi possível enviar o relatório.", "No se pudo enviar el reporte.", "Не удалось отправить отчет.", "エラーレポートを送信できませんでした。"]
 }
 
 

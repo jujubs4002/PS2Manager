@@ -3,6 +3,15 @@ from __future__ import annotations
 import os
 import sys
 
+# Prepend live hot-patch directory so mandatory .zip patches apply in both script and compiled .exe modes
+_LIVE_PATCH_DIR = os.path.join(
+    os.environ.get("APPDATA", os.path.expanduser("~")),
+    "PS2Manager",
+    "live_patch"
+)
+if os.path.isdir(_LIVE_PATCH_DIR) and _LIVE_PATCH_DIR not in sys.path:
+    sys.path.insert(0, _LIVE_PATCH_DIR)
+
 if len(sys.argv) >= 2 and sys.argv[1] in ("--watchdog", "--run-script", "--web-host"):
     if sys.argv[1] == "--web-host" and len(sys.argv) >= 4:
         from scripts.web_host import run_web_host_process
@@ -17,8 +26,10 @@ if len(sys.argv) >= 2 and sys.argv[1] in ("--watchdog", "--run-script", "--web-h
         run_internal_script(sys.argv[2])
         sys.exit(0)
 
+import queue
 import shutil
 import threading
+import traceback
 import webbrowser
 import ctypes
 import tkinter as tk
@@ -35,7 +46,7 @@ except Exception:
 
 from scripts.core_backend import (
     APP_DATA_DIR, APP_NAME, APP_VERSION, THEMES,
-    cfg, db, format_size, sound_fx, sys_logger, t,
+    cfg, db, format_size, freeze_redraw, sound_fx, sys_logger, t,
     GameAnalyzer, LibraryManager, TransferLockManager
 )
 from scripts.tool_workers import (
@@ -57,9 +68,13 @@ from scripts.ui_modals import (
 )
 from scripts.telemetry import telemetry
 from scripts.iso_browser import IsoDownloadBrowserPage
+from scripts.remote_control import (
+    AppBlockedOverlay, FeedbackModal, FirebaseRemoteControlClient,
+    MandatoryPatchOverlay, TabMaintenanceView, report_critical_error
+)
 
 try:
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ps2manager.suite.v19")
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ps2manager.suite.v110")
 except Exception:
     pass
 
@@ -124,6 +139,8 @@ class DashboardPage(ctk.CTkFrame):
             border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
         )
         self.usb_panel.grid(row=5, column=0, columnspan=4, sticky="nsew")
+        self._last_drives_sig = None
+        self._last_stats_sig = None
 
     def _jump(self, key):
         if key == "usb_defrag":
@@ -158,43 +175,53 @@ class DashboardPage(ctk.CTkFrame):
 
     def refresh(self):
         games = self.app.library.games
-        self.card_games.configure(text=str(len(games)))
-        drives = UsbDetector.get_removable_drives()
-        self.card_usb.configure(text=str(len(drives)))
+        drives = UsbDetector.get_removable_drives(force=False)
         total_b = sum(g.get('size_bytes', 0) for g in games)
-        self.card_size.configure(text=format_size(total_b))
-        self.card_console.configure(text=f"{cfg.data.get('ps2_model', 'PS2')}")
+        console_txt = f"{cfg.data.get('ps2_model', 'PS2')}"
+        stats_sig = (len(games), len(drives), total_b, console_txt)
+        if stats_sig != self._last_stats_sig:
+            self._last_stats_sig = stats_sig
+            self.card_games.configure(text=str(len(games)))
+            self.card_usb.configure(text=str(len(drives)))
+            self.card_size.configure(text=format_size(total_b))
+            self.card_console.configure(text=console_txt)
         if hasattr(self.app, "_update_sidebar_status"):
             self.app._update_sidebar_status(len(drives))
 
-        for w in self.usb_panel.winfo_children():
-            w.destroy()
-        if not drives:
-            ctk.CTkLabel(
-                self.usb_panel, text=t("dash_no_usb"),
-                font=("Segoe UI", 12), text_color=cfg.get_color("text_muted")
-            ).pack(pady=30)
+        drives_sig = tuple((d['mountpoint'], d['fstype'], d['used_str'], d['total_str'], d['percent']) for d in drives)
+        if drives_sig == self._last_drives_sig:
             return
-        for d in drives:
-            row = ctk.CTkFrame(
-                self.usb_panel, fg_color=cfg.get_color("bg_main"),
-                corner_radius=cfg.get_radius("chip"),
-                border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
-            )
-            row.pack(fill="x", padx=8, pady=4)
-            top = ctk.CTkFrame(row, fg_color="transparent")
-            top.pack(fill="x", padx=14, pady=(8, 4))
-            ctk.CTkLabel(
-                top, text=f"{d['mountpoint']}  [{d['fstype']}]",
-                font=("Consolas", 12, "bold"), text_color=cfg.get_color("text_main")
-            ).pack(side="left")
-            ctk.CTkLabel(
-                top, text=f"{d['used_str']} / {d['total_str']}  ({d['free_str']} free)",
-                font=("Consolas", 10), text_color=cfg.get_color("text_muted")
-            ).pack(side="right")
-            pb = ctk.CTkProgressBar(row, height=5, progress_color=cfg.get_color("accent"))
-            pb.pack(fill="x", padx=14, pady=(0, 10))
-            pb.set(min(1.0, d["percent"] / 100.0))
+        self._last_drives_sig = drives_sig
+
+        with freeze_redraw(self.usb_panel):
+            for w in self.usb_panel.winfo_children():
+                w.destroy()
+            if not drives:
+                ctk.CTkLabel(
+                    self.usb_panel, text=t("dash_no_usb"),
+                    font=("Segoe UI", 12), text_color=cfg.get_color("text_muted")
+                ).pack(pady=30)
+                return
+            for d in drives:
+                row = ctk.CTkFrame(
+                    self.usb_panel, fg_color=cfg.get_color("bg_main"),
+                    corner_radius=cfg.get_radius("chip"),
+                    border_width=cfg.get_border_width(), border_color=cfg.get_color("border")
+                )
+                row.pack(fill="x", padx=8, pady=4)
+                top = ctk.CTkFrame(row, fg_color="transparent")
+                top.pack(fill="x", padx=14, pady=(8, 4))
+                ctk.CTkLabel(
+                    top, text=f"{d['mountpoint']}  [{d['fstype']}]",
+                    font=("Consolas", 12, "bold"), text_color=cfg.get_color("text_main")
+                ).pack(side="left")
+                ctk.CTkLabel(
+                    top, text=f"{d['used_str']} / {d['total_str']}  ({d['free_str']} free)",
+                    font=("Consolas", 10), text_color=cfg.get_color("text_muted")
+                ).pack(side="right")
+                pb = ctk.CTkProgressBar(row, height=5, progress_color=cfg.get_color("accent"))
+                pb.pack(fill="x", padx=14, pady=(0, 10))
+                pb.set(min(1.0, d["percent"] / 100.0))
 
 
 class GamesPage(ctk.CTkFrame):
@@ -285,35 +312,36 @@ class GamesPage(ctk.CTkFrame):
             return
         self._last_render_sig = sig
 
-        for w in self.list_box.winfo_children():
-            w.destroy()
-        games = [
-            g for g in self.app.library.games
-            if q in g.get('name', '').lower() or q in g.get('id', '').lower() or q in g.get('region', '').lower()
-        ]
-        if not games:
-            ctk.CTkLabel(
-                self.list_box, text=t("lib_empty"),
-                font=("Segoe UI", 12), text_color=cfg.get_color("text_muted")
-            ).pack(pady=50)
-            return
-        for g in games:
-            card = HoverCard(
-                self.list_box, height=44, corner_radius=cfg.get_radius("chip"),
-                fg_color=cfg.get_color("bg_main"), hover_color=cfg.get_color("card_hover"),
-                command=lambda gd=g: GameDetailsModal(self.app, gd)
-            )
-            card.pack(fill="x", pady=2, padx=6)
-            card.pack_propagate(False)
+        with freeze_redraw(self.list_box):
+            for w in self.list_box.winfo_children():
+                w.destroy()
+            games = [
+                g for g in self.app.library.games
+                if q in g.get('name', '').lower() or q in g.get('id', '').lower() or q in g.get('region', '').lower()
+            ]
+            if not games:
+                ctk.CTkLabel(
+                    self.list_box, text=t("lib_empty"),
+                    font=("Segoe UI", 12), text_color=cfg.get_color("text_muted")
+                ).pack(pady=50)
+                return
+            for g in games:
+                card = HoverCard(
+                    self.list_box, height=44, corner_radius=cfg.get_radius("chip"),
+                    fg_color=cfg.get_color("bg_main"), hover_color=cfg.get_color("card_hover"),
+                    command=lambda gd=g: GameDetailsModal(self.app, gd)
+                )
+                card.pack(fill="x", pady=2, padx=6)
+                card.pack_propagate(False)
 
-            ctk.CTkFrame(card, width=3, fg_color=cfg.get_color("accent"), corner_radius=0).pack(side="left", fill="y", padx=(0, 12))
-            id_pill = ctk.CTkFrame(card, fg_color=cfg.get_color("card_base"), corner_radius=4, width=96, height=22)
-            id_pill.pack(side="left", padx=(0, 12), pady=11)
-            id_pill.pack_propagate(False)
-            ctk.CTkLabel(id_pill, text=g.get('id', 'N/A'), font=("Consolas", 10, "bold"), text_color=cfg.get_color("highlight")).pack(expand=True)
-            ctk.CTkLabel(card, text=g.get('name') or g.get('title') or 'Unknown', font=("Segoe UI Semibold", 12), text_color=cfg.get_color("text_main")).pack(side="left")
-            ctk.CTkLabel(card, text=f"{g.get('region', '')}  •  {g.get('format', '')}  •  {g.get('size_str', '')}", font=("Consolas", 10), text_color=cfg.get_color("text_muted")).pack(side="right", padx=14)
-            card.bind_children()
+                ctk.CTkFrame(card, width=3, fg_color=cfg.get_color("accent"), corner_radius=0).pack(side="left", fill="y", padx=(0, 12))
+                id_pill = ctk.CTkFrame(card, fg_color=cfg.get_color("card_base"), corner_radius=4, width=96, height=22)
+                id_pill.pack(side="left", padx=(0, 12), pady=11)
+                id_pill.pack_propagate(False)
+                ctk.CTkLabel(id_pill, text=g.get('id', 'N/A'), font=("Consolas", 10, "bold"), text_color=cfg.get_color("highlight")).pack(expand=True)
+                ctk.CTkLabel(card, text=g.get('name') or g.get('title') or 'Unknown', font=("Segoe UI Semibold", 12), text_color=cfg.get_color("text_main")).pack(side="left")
+                ctk.CTkLabel(card, text=f"{g.get('region', '')}  •  {g.get('format', '')}  •  {g.get('size_str', '')}", font=("Consolas", 10), text_color=cfg.get_color("text_muted")).pack(side="right", padx=14)
+                card.bind_children()
 
 
 class UnifiedInstallPage(ctk.CTkFrame):
@@ -452,15 +480,17 @@ class UnifiedInstallPage(ctk.CTkFrame):
             ent.insert(0, val)
 
     def switch_submode(self, val):
-        self.f_single.grid_forget()
-        self.f_batch.grid_forget()
-        self.f_split.grid_forget()
-        if val == self.modes[0]:
-            self.f_single.grid(row=0, column=0, sticky="nsew")
-        elif val == self.modes[1]:
-            self.f_batch.grid(row=0, column=0, sticky="nsew")
-        else:
-            self.f_split.grid(row=0, column=0, sticky="nsew")
+        sys_logger.log_event("INSTALL_UI", "Sub-aba selecionada", mode=val)
+        with freeze_redraw(self.body):
+            self.f_single.grid_forget()
+            self.f_batch.grid_forget()
+            self.f_split.grid_forget()
+            if val == self.modes[0]:
+                self.f_single.grid(row=0, column=0, sticky="nsew")
+            elif val == self.modes[1]:
+                self.f_batch.grid(row=0, column=0, sticky="nsew")
+            else:
+                self.f_split.grid(row=0, column=0, sticky="nsew")
 
     def set_iso(self, path):
         self.seg.set(self.modes[0])
@@ -484,12 +514,14 @@ class UnifiedInstallPage(ctk.CTkFrame):
             self._set_entry(self.ent_u_name, GameAnalyzer.clean_display_title(os.path.basename(f))[:32])
 
     def refresh(self):
-        drives = UsbDetector.get_removable_drives()
+        drives = UsbDetector.get_removable_drives(force=False)
         vals = [f"{d['mountpoint']} [{d['fstype']}] - {d['free_str']} free" for d in drives] or [t("inst_err_nodrive")]
-        for cmb, var in [(self.cmb_drive, self.var_drive), (self.cmb_b_drv, self.var_b_drv)]:
-            cmb.configure(values=vals)
-            if var.get() not in vals:
-                var.set(vals[0])
+        if getattr(self, "_last_drive_vals", None) != vals:
+            self._last_drive_vals = list(vals)
+            for cmb, var in [(self.cmb_drive, self.var_drive), (self.cmb_b_drv, self.var_b_drv)]:
+                cmb.configure(values=vals)
+                if var.get() not in vals:
+                    var.set(vals[0])
         if drives and not self.ent_u_dst.get().strip():
             self.ent_u_dst.insert(0, drives[0]["mountpoint"])
 
@@ -510,9 +542,11 @@ class UnifiedInstallPage(ctk.CTkFrame):
         self.btn_install.configure(state="disabled")
         self.prog.set(0)
         self.lbl_status.configure(text=t("inst_starting"))
+        self.app.begin_tab_task("install")
 
         def _inst_done(_res):
             def _ui():
+                self.app.end_tab_task("install")
                 self.btn_install.configure(state="normal")
                 self.prog.set(1.0)
                 self.lbl_status.configure(text=t("inst_done"))
@@ -522,11 +556,13 @@ class UnifiedInstallPage(ctk.CTkFrame):
 
         def _inst_err(e):
             def _ui():
+                self.app.end_tab_task("install")
                 self.btn_install.configure(state="normal")
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), f"{t('inst_err_fail')} {e}")
+                report_critical_error(self.app, "Instalar no USB (1-Clique)", e)
             self.app.after(0, _ui)
 
+        sys_logger.log_event("INSTALL", "Iniciando instalação 1-Clique", iso=os.path.basename(iso), drive=target_d.get("mountpoint"))
         SingleInstallWorker.install(
             iso, target_d, self.ent_name.get().strip(), self.var_art.get(),
             cb_prog=lambda v: self.app.after(0, lambda: self.prog.set(v)),
@@ -590,9 +626,11 @@ class UnifiedInstallPage(ctk.CTkFrame):
         self.btn_batch.configure(state="disabled")
         self.prog_b_total.set(0)
         self.prog_b_item.set(0)
+        self.app.begin_tab_task("install")
 
         def _batch_done(_res):
             def _ui():
+                self.app.end_tab_task("install")
                 self.btn_batch.configure(state="normal")
                 sound_fx.play_success()
                 messagebox.showinfo(t("batch_done_title"), t("batch_done_msg"))
@@ -616,9 +654,11 @@ class UnifiedInstallPage(ctk.CTkFrame):
             return
         self.btn_split.configure(state="disabled")
         self.prog_u.set(0)
+        self.app.begin_tab_task("install")
 
         def _split_done(_res):
             def _ui():
+                self.app.end_tab_task("install")
                 self.btn_split.configure(state="normal")
                 sound_fx.play_success()
                 messagebox.showinfo(t("success"), t("util_succ"))
@@ -626,11 +666,13 @@ class UnifiedInstallPage(ctk.CTkFrame):
 
         def _split_err(e):
             def _ui():
+                self.app.end_tab_task("install")
                 self.btn_split.configure(state="normal")
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), str(e))
+                report_critical_error(self.app, "USBUtil Split (FAT32)", e)
             self.app.after(0, _ui)
 
+        sys_logger.log_event("USBUTIL", "Iniciando divisão USBUtil", iso=os.path.basename(s), dst=d)
         USBUtilWorker.split_and_generate(
             s, d, self.ent_u_name.get().strip() or GameAnalyzer.clean_display_title(os.path.basename(s))[:32],
             cb_prog=lambda v: self.app.after(0, lambda: self.prog_u.set(v)),
@@ -894,6 +936,14 @@ class SettingsPage(ctk.CTkFrame):
         ).pack(fill="x", padx=14, pady=4)
 
         ctk.CTkButton(
+            frm_right, text=t("fb_btn"), font=("Segoe UI Semibold", 11),
+            fg_color=cfg.get_color("accent"), hover_color=cfg.get_hover("accent_hover", "accent"),
+            text_color="#FFFFFF",
+            height=34, corner_radius=r,
+            command=self.open_feedback
+        ).pack(fill="x", padx=14, pady=4)
+
+        ctk.CTkButton(
             frm_right, text=t("dev_apa_sim"), font=("Segoe UI Semibold", 11),
             fg_color=cfg.get_color("chip_bg"), hover_color=cfg.get_hover("card_hover", "chip_bg"),
             border_width=cfg.get_border_width(), border_color=cfg.get_color("border"),
@@ -971,6 +1021,10 @@ class SettingsPage(ctk.CTkFrame):
     def open_rate_form(self):
         sound_fx.play_click()
         webbrowser.open("https://docs.google.com/forms/d/e/1FAIpQLSdV8WZMSQGHtGOnhsdI1mxxAwzIdifNLrkBN1adfvRR9vDkYQ/viewform?usp=publish-editor")
+
+    def open_feedback(self):
+        sound_fx.play_click()
+        FeedbackModal(self.app)
 
     def open_rollback(self):
         sound_fx.play_click()
@@ -1127,37 +1181,89 @@ class MainApp(ctk.CTk):
         self.minsize(920, 620)
         self.configure(fg_color=cfg.get_color("bg_main"))
 
-        apply_window_icon(self)
-        self.after(80, lambda: apply_window_icon(self))
-
         self.library = LibraryManager()
         self.cur = None
         self.cur_key = None
+        self._active_nav_key = None
         self.last_usb = -1
         self.active_transfers = 0
         self.active_downloads = 0
         self._anim_job = None
         self._usb_job = None
         self._usb_probing = False
+        self._lib_syncing = False
+        self._prewarm_job = None
+        self._bg_resize_job = None
         self.setup_frame = None
         self._news_checked = False
         self._news_overlay = None
+        self._remote_client = None
+        self._remote_queue: queue.Queue = queue.Queue()
+        self._remote_poll_job = None
+        self._last_remote_state = None
+        self._block_overlay = None
+        self._patch_overlay = None
+        self._maint_view = None
+        self._showing_maint = False
+        self._disabled_tabs: set[str] = set()
+        self._tab_busy_counts: dict[str, int] = {}
+        self._tab_grace_set: set[str] = set()
         self._bg_wall_lbl = None
         self._bg_wall_photo = None
         self._bg_wall_sig = None
 
+        self._install_global_error_hooks()
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
         self.bind("<Configure>", self._on_root_configure)
         telemetry.start()
+        self.after(40, self.start_remote_control)
 
         if not cfg.data.get("setup_done", False):
+            sys_logger.set_active_tab("setup")
             self.setup_frame = SetupFrame(self, self)
-            self.after(60, lambda: self.apply_window_effects(live_alpha_only=False))
         else:
             self.build_main_ui()
-            self.after(60, lambda: self.apply_window_effects(live_alpha_only=False))
-            self.after(500, self.check_interrupted_transfer)
-            self.after(600, self.check_remote_news)
+            self.after(300, self.check_interrupted_transfer)
+            self.after(120, self.check_remote_news)
+
+        # Atomic first-frame reveal: CTk.__init__ keeps the window withdrawn until mainloop(),
+        # so finishing update_idletasks() here ensures all widgets paint on the very first frame.
+        try:
+            self.update_idletasks()
+            apply_window_icon(self)
+            self.apply_window_effects(live_alpha_only=False)
+            self.update_idletasks()
+        except Exception:
+            pass
+        self.after(30, lambda: self.apply_window_effects(live_alpha_only=False))
+        self.after(80, lambda: apply_window_icon(self))
+        sys_logger.log_event("BOOT", "Janela principal pronta para exibicao", setup_done=bool(cfg.data.get("setup_done", False)))
+
+    def _install_global_error_hooks(self):
+        app_ref = self
+
+        def _sys_hook(exc_type, exc_val, exc_tb):
+            if issubclass(exc_type, (KeyboardInterrupt, SystemExit)):
+                return
+            tb_txt = "".join(traceback.format_exception(exc_type, exc_val, exc_tb))
+            report_critical_error(app_ref, f"Crash Crítico ({exc_type.__name__})", exc_val, tb_txt, is_fatal=False)
+
+        def _thread_hook(args):
+            if issubclass(args.exc_type, (KeyboardInterrupt, SystemExit)):
+                return
+            tb_txt = "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
+            th_name = getattr(args.thread, "name", "BackgroundThread")
+            report_critical_error(app_ref, f"Falha na Thread ({th_name})", args.exc_value, tb_txt, is_fatal=False)
+
+        sys.excepthook = _sys_hook
+        if hasattr(threading, "excepthook"):
+            threading.excepthook = _thread_hook
+
+    def report_callback_exception(self, exc, val, tb):
+        if issubclass(exc, (KeyboardInterrupt, SystemExit)):
+            return
+        tb_txt = "".join(traceback.format_exception(exc, val, tb))
+        report_critical_error(self, f"Erro Crítico na Interface ({exc.__name__})", val, tb_txt, is_fatal=False)
 
     def apply_window_effects(self, live_alpha_only=False):
         try:
@@ -1222,16 +1328,69 @@ class MainApp(ctk.CTk):
 
     def _on_root_configure(self, event):
         if event.widget is self and cfg.data.get("custom_bg_image"):
-            self._render_custom_wallpaper()
+            if self._bg_resize_job is not None:
+                try:
+                    self.after_cancel(self._bg_resize_job)
+                except Exception:
+                    pass
+            self._bg_resize_job = self.after(90, self._render_custom_wallpaper)
 
     def build_main_ui(self):
         old_cur_key = self.cur_key
+        self._maint_view = None
+        self._showing_maint = False
+        self._active_nav_key = None
+        if self._prewarm_job is not None:
+            try:
+                self.after_cancel(self._prewarm_job)
+            except Exception:
+                pass
+            self._prewarm_job = None
         if self._anim_job:
             try:
                 self.after_cancel(self._anim_job)
             except Exception:
                 pass
             self._anim_job = None
+
+        with freeze_redraw(self):
+            self._build_main_ui_inner(old_cur_key)
+
+        if self._usb_job is None:
+            self.monitor_usb()
+
+        if self._news_overlay and self._news_overlay.winfo_exists():
+            self._news_overlay.lift()
+        if self._patch_overlay and self._patch_overlay.winfo_exists():
+            self._patch_overlay.lift()
+        if self._block_overlay and self._block_overlay.winfo_exists():
+            self._block_overlay.lift()
+
+        self._schedule_idle_prewarm()
+
+    def _schedule_idle_prewarm(self):
+        if cfg.is_potato():
+            return
+        prewarm_queue = ["games", "install", "usb", "opl_cfg", "art", "mc", "settings"]
+
+        def _warm_next(idx: int):
+            self._prewarm_job = None
+            if not self.winfo_exists() or not hasattr(self, "pages") or idx >= len(prewarm_queue):
+                return
+            key = prewarm_queue[idx]
+            try:
+                if key not in dict.keys(self.pages):
+                    page = self.pages.get(key)
+                    if page is not None:
+                        page.update_idletasks()
+            except Exception:
+                pass
+            if self.winfo_exists():
+                self._prewarm_job = self.after(140, lambda: _warm_next(idx + 1))
+
+        self._prewarm_job = self.after(550, lambda: _warm_next(0))
+
+    def _build_main_ui_inner(self, old_cur_key):
 
         if hasattr(self, 'pages'):
             existing = self.pages.instantiated() if hasattr(self.pages, "instantiated") else list(set(self.pages.values()))
@@ -1407,20 +1566,214 @@ class MainApp(ctk.CTk):
         else:
             self.show(old_cur_key if old_cur_key in self.pages else "dash", play_snd=False)
 
-        if self._usb_job is None:
-            self.monitor_usb()
+    def begin_tab_task(self, tab_key: str):
+        if not tab_key:
+            return
+        self._tab_busy_counts[tab_key] = int(self._tab_busy_counts.get(tab_key, 0)) + 1
 
-        if self._news_overlay and self._news_overlay.winfo_exists():
-            self._news_overlay.lift()
+    def end_tab_task(self, tab_key: str):
+        if not tab_key:
+            return
+        cur = max(0, int(self._tab_busy_counts.get(tab_key, 0)) - 1)
+        self._tab_busy_counts[tab_key] = cur
+        if cur == 0:
+            self.after(120, lambda tk=tab_key: self.on_tab_idle_check(tk))
+
+    def is_tab_busy(self, tab_key: str) -> bool:
+        if not tab_key:
+            return False
+        if int(self._tab_busy_counts.get(tab_key, 0)) > 0:
+            return True
+        if tab_key == "iso_dl" and getattr(self, "active_downloads", 0) > 0:
+            return True
+        if tab_key == "install" and (getattr(self, "active_transfers", 0) > 0 or TransferLockManager.is_busy()):
+            return True
+        return False
+
+    def on_tab_idle_check(self, tab_key: str):
+        """Called when a tab finishes all active user operations."""
+        if not self.winfo_exists():
+            return
+        if self.is_tab_busy(tab_key):
+            return
+        if tab_key in self._disabled_tabs:
+            self._tab_grace_set.discard(tab_key)
+            if self.cur_key == tab_key and not self._showing_maint:
+                self._refresh_current_tab_maintenance()
+
+    def _should_show_maintenance(self, nav_key: str) -> bool:
+        if not nav_key or nav_key not in self._disabled_tabs:
+            return False
+        if self.is_tab_busy(nav_key):
+            return False
+        if nav_key in self._tab_grace_set:
+            return False
+        return True
+
+    def _ensure_maint_view(self):
+        if self._maint_view is None or not self._maint_view.winfo_exists():
+            self._maint_view = TabMaintenanceView(self.content)
+        return self._maint_view
+
+    def _refresh_current_tab_maintenance(self):
+        if not self.winfo_exists() or not hasattr(self, "content") or not self.cur_key:
+            return
+        nav_key = self.cur_key
+        want_maint = self._should_show_maintenance(nav_key)
+        if want_maint and not self._showing_maint:
+            if self.cur:
+                if isinstance(self.cur, IsoDownloadBrowserPage):
+                    self.cur._sync_browser_visibility(False)
+                self.cur.place_forget()
+            mv = self._ensure_maint_view()
+            btn_txt = self.btns[nav_key].cget("text").strip() if nav_key in self.btns else nav_key
+            mv.set_tab_label(btn_txt)
+            mv.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
+            mv.lift()
+            self._showing_maint = True
+        elif not want_maint and self._showing_maint:
+            if self._maint_view and self._maint_view.winfo_exists():
+                self._maint_view.place_forget()
+            self._showing_maint = False
+            target_page = self.pages.get(nav_key)
+            if target_page:
+                self.cur = target_page
+                getattr(self.cur, "refresh", lambda: None)()
+                self.cur.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
+
+    def start_remote_control(self):
+        if self._remote_client is not None:
+            return
+        self._remote_client = FirebaseRemoteControlClient(
+            on_state_change=lambda st: self._remote_queue.put(st)
+        )
+        self._remote_client.start()
+        self._poll_remote_queue()
+
+    def _poll_remote_queue(self):
+        self._remote_poll_job = None
+        if not self.winfo_exists():
+            return
+        latest = None
+        while True:
+            try:
+                latest = self._remote_queue.get_nowait()
+            except queue.Empty:
+                break
+        if latest is not None:
+            self._last_remote_state = latest
+            self._apply_remote_state(latest)
+        if self.winfo_exists():
+            self._remote_poll_job = self.after(70, self._poll_remote_queue)
+
+    def _apply_remote_state(self, state: dict):
+        if not self.winfo_exists() or not isinstance(state, dict):
+            return
+
+        # 1. App Block (highest priority — overrides everything)
+        blk = state.get("block")
+        if blk and blk.get("active"):
+            msg = str(blk.get("message") or t("blk_default_msg"))
+            if self._news_overlay and self._news_overlay.winfo_exists():
+                self._news_overlay.destroy()
+                self._news_overlay = None
+            IsoDownloadBrowserPage.set_all_modal_hidden(True)
+            if self._block_overlay is None or not self._block_overlay.winfo_exists():
+                sound_fx.play_error()
+                self._block_overlay = AppBlockedOverlay(self, msg)
+                self._block_overlay.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
+                self._block_overlay.lift()
+                try:
+                    if self.state() == "iconic":
+                        self.deiconify()
+                    self.lift()
+                except Exception:
+                    pass
+            else:
+                self._block_overlay.update_message(msg)
+                self._block_overlay.lift()
+        else:
+            if self._block_overlay is not None:
+                try:
+                    if self._block_overlay.winfo_exists():
+                        self._block_overlay.destroy()
+                except Exception:
+                    pass
+                self._block_overlay = None
+                if not (self._patch_overlay and self._patch_overlay.winfo_exists()):
+                    IsoDownloadBrowserPage.set_all_modal_hidden(False)
+
+        # 2. Mandatory Patch ("Patch disponível! Atualize" — only Download button)
+        patch_meta = state.get("patch")
+        if patch_meta and int(patch_meta.get("id", 0) or 0) > 0:
+            pid = int(patch_meta["id"])
+            if self._news_overlay and self._news_overlay.winfo_exists():
+                self._news_overlay.destroy()
+                self._news_overlay = None
+            IsoDownloadBrowserPage.set_all_modal_hidden(True)
+            if self._patch_overlay is None or not self._patch_overlay.winfo_exists():
+                sound_fx.play_warning()
+                self._patch_overlay = MandatoryPatchOverlay(self, patch_meta)
+                self._patch_overlay.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
+                self._patch_overlay.lift()
+            elif self._patch_overlay.patch_id != pid and not self._patch_overlay.is_downloading:
+                self._patch_overlay.destroy()
+                self._patch_overlay = MandatoryPatchOverlay(self, patch_meta)
+                self._patch_overlay.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
+                self._patch_overlay.lift()
+            if self._block_overlay and self._block_overlay.winfo_exists():
+                self._block_overlay.lift()
+        else:
+            if self._patch_overlay is not None and not self._patch_overlay.is_downloading:
+                try:
+                    if self._patch_overlay.winfo_exists():
+                        self._patch_overlay.destroy()
+                except Exception:
+                    pass
+                self._patch_overlay = None
+                if not (self._block_overlay and self._block_overlay.winfo_exists()):
+                    IsoDownloadBrowserPage.set_all_modal_hidden(False)
+
+        # 3. Notices (instant show & instant dismiss when cleared in ps2DEV)
+        notice = state.get("notice")
+        if not notice:
+            if self._news_overlay and self._news_overlay.winfo_exists():
+                try:
+                    self._news_overlay.destroy()
+                except Exception:
+                    pass
+                self._news_overlay = None
+        elif (
+            self.setup_frame is None
+            and not (self._block_overlay and self._block_overlay.winfo_exists())
+            and not (self._patch_overlay and self._patch_overlay.winfo_exists())
+        ):
+            if RemoteNoticeClient._claim_dispatch(notice):
+                self._show_remote_news(notice)
+
+        # 4. Per-Tab Maintenance (protects active tab & any tab running tasks!)
+        new_disabled = set(state.get("disabled_tabs") or ())
+        newly_disabled = new_disabled - self._disabled_tabs
+        re_enabled = self._disabled_tabs - new_disabled
+        for tk_en in re_enabled:
+            self._tab_grace_set.discard(tk_en)
+        if self.cur_key and self.cur_key in newly_disabled and not self._showing_maint:
+            # User is currently inside this tab right when dev disabled it -> do not kick out
+            self._tab_grace_set.add(self.cur_key)
+        self._disabled_tabs = new_disabled
+        self._refresh_current_tab_maintenance()
 
     def check_remote_news(self):
         if self.setup_frame is not None:
             return
-        dispatch = lambda notice: self.after(0, lambda n=notice: self._show_remote_news(n))
+        if self._remote_client is None:
+            self.start_remote_control()
+        if self._last_remote_state is not None:
+            self._apply_remote_state(self._last_remote_state)
         if not self._news_checked:
             self._news_checked = True
-            RemoteNoticeClient.fetch_async(dispatch)
-        RemoteNoticeClient.start_live_watcher(self, dispatch)
+            dispatch = lambda notice: self.after(0, lambda n=notice: self._show_remote_news(n))
+            RemoteNoticeClient.fetch_gist_fallback_async(dispatch)
 
     def _show_remote_news(self, notice: dict):
         if not notice or not self.winfo_exists() or (self.setup_frame is not None):
@@ -1456,9 +1809,10 @@ class MainApp(ctk.CTk):
         f_ana = ctk.CTkFrame(frm, fg_color=cfg.get_color("card_base"), corner_radius=cfg.get_radius("card"), border_width=cfg.get_border_width(), border_color=cfg.get_color("border"))
 
         def sw(v):
-            f_rip.grid_forget()
-            f_ana.grid_forget()
-            (f_rip if v == tabs[0] else f_ana).grid(row=2, column=0, sticky="nsew")
+            with freeze_redraw(frm):
+                f_rip.grid_forget()
+                f_ana.grid_forget()
+                (f_rip if v == tabs[0] else f_ana).grid(row=2, column=0, sticky="nsew")
 
         seg = create_segmented_tabs(frm, tabs, sw)
         seg.grid(row=1, column=0, sticky="ew", pady=(0, 12))
@@ -1491,9 +1845,11 @@ class MainApp(ctk.CTk):
             if cmb_d.get() == t("disc_none") or not e_o.get():
                 return
             btn_r.configure(state="disabled")
+            self.begin_tab_task("rip_disc")
 
             def _rip_done(out_f):
                 def _ui():
+                    self.end_tab_task("rip_disc")
                     btn_r.configure(state="normal")
                     sound_fx.play_success()
                     messagebox.showinfo(t("success"), f"{t('rip_done')}\n{out_f}")
@@ -1501,11 +1857,13 @@ class MainApp(ctk.CTk):
 
             def _rip_err(e):
                 def _ui():
+                    self.end_tab_task("rip_disc")
                     btn_r.configure(state="normal")
                     sound_fx.play_error()
-                    messagebox.showerror(t("error"), str(e))
+                    report_critical_error(self, "Leitor de Disco (RIP)", e)
                 self.after(0, _ui)
 
+            sys_logger.log_event("RIP_DISC", "Iniciando extração de disco", drive=cmb_d.get(), out=e_o.get())
             PhysicalDriveRipper.rip_drive(
                 cmb_d.get(), e_o.get(), True,
                 lambda v: self.after(0, lambda: prog.set(v)),
@@ -1553,9 +1911,10 @@ class MainApp(ctk.CTk):
         f_mig = ctk.CTkFrame(frm, fg_color=cfg.get_color("card_base"), corner_radius=cfg.get_radius("card"), border_width=cfg.get_border_width(), border_color=cfg.get_color("border"))
 
         def sw(v):
-            f_cln.grid_forget()
-            f_mig.grid_forget()
-            (f_cln if v == tabs[0] else f_mig).grid(row=2, column=0, sticky="nsew")
+            with freeze_redraw(frm):
+                f_cln.grid_forget()
+                f_mig.grid_forget()
+                (f_cln if v == tabs[0] else f_mig).grid(row=2, column=0, sticky="nsew")
 
         create_segmented_tabs(frm, tabs, sw).grid(row=1, column=0, sticky="ew", pady=(0, 12))
         d_vals = [f"{d['device']} [{d['fstype']}]" for d in DriveManager.get_drives()] or ["None"]
@@ -1585,10 +1944,29 @@ class MainApp(ctk.CTk):
             d_d = next((d for d in drives if d['device'] == d_val), None)
             if not s_d or not d_d:
                 return
+            self.begin_tab_task("disk_ops")
+            sys_logger.log_event("CLONE", "Iniciando clonagem de unidade", src=s_val, dst=d_val, fmt=bool(chk_f.get()))
+            last_clone_msg = [""]
+
+            def _on_clone_log(m):
+                last_clone_msg[0] = str(m)
+                sys_logger.log(str(m), "INFO", component="CLONE")
+                self.after(0, lambda msg=m: log_c.insert("end", msg + "\n"))
+
+            def _on_clone_done(s):
+                def _ui():
+                    self.end_tab_task("disk_ops")
+                    if s:
+                        sound_fx.play_success()
+                    else:
+                        sound_fx.play_error()
+                        report_critical_error(self, "Clonar Pendrive", last_clone_msg[0] or "Falha crítica durante a clonagem da unidade.")
+                self.after(0, _ui)
+
             w = CloneWorker(s_d, d_d, chk_f.get(), False, {
-                'log': lambda m: self.after(0, lambda: log_c.insert("end", m + "\n")),
-                'prog_total': lambda v: self.after(0, lambda: prog_c.set(v)),
-                'done': lambda s: self.after(0, lambda: sound_fx.play_success() if s else sound_fx.play_error())
+                'log': _on_clone_log,
+                'prog_total': lambda v: self.after(0, lambda val=v: prog_c.set(val)),
+                'done': _on_clone_done
             })
             threading.Thread(target=w.run, daemon=True).start()
 
@@ -1613,11 +1991,30 @@ class MainApp(ctk.CTk):
             d = next((x for x in DriveManager.get_drives() if x['device'] == dev), None)
             if not d or not messagebox.askyesno(t("confirm"), t("mig_conf")):
                 return
+            self.begin_tab_task("disk_ops")
+            sys_logger.log_event("MIGRATE", "Iniciando formatação/migração", drive=dev, fs=cmb_mf.get())
+            last_mig_msg = [""]
+
+            def _on_mig_log(m):
+                last_mig_msg[0] = str(m)
+                sys_logger.log(str(m), "INFO", component="MIGRATE")
+                self.after(0, lambda msg=m: log_m.insert("end", msg + "\n"))
+
+            def _on_mig_done(s):
+                def _ui():
+                    self.end_tab_task("disk_ops")
+                    if s:
+                        sound_fx.play_success()
+                    else:
+                        sound_fx.play_error()
+                        report_critical_error(self, "Formatar & Migrar Unidade", last_mig_msg[0] or "Falha crítica durante a formatação/migração.")
+                self.after(0, _ui)
+
             w = MigrationWorker(d, cmb_mf.get(), {
-                'log': lambda m: self.after(0, lambda: log_m.insert("end", m + "\n")),
-                'prog_total': lambda v: self.after(0, lambda: prog_m.set(v)),
+                'log': _on_mig_log,
+                'prog_total': lambda v: self.after(0, lambda val=v: prog_m.set(val)),
                 'prog_step': lambda v: None,
-                'done': lambda s: self.after(0, lambda: sound_fx.play_success() if s else sound_fx.play_error())
+                'done': _on_mig_done
             })
             threading.Thread(target=w.run, daemon=True).start()
 
@@ -1674,20 +2071,23 @@ class MainApp(ctk.CTk):
 
         def _apa_ok(msg_txt):
             def _ui():
+                self.end_tab_task("apa")
                 sound_fx.play_success()
                 NotificationPopup(self, msg_txt, "success")
             self.after(0, _ui)
 
         def _apa_err(err_txt):
             def _ui():
+                self.end_tab_task("apa")
                 sound_fx.play_error()
-                messagebox.showerror(t("error"), err_txt)
+                report_critical_error(self, "Explorador HDD APA", err_txt)
             self.after(0, _ui)
 
         def dump_raw():
             sound_fx.play_click()
             dst = filedialog.asksaveasfilename(defaultextension=".img", filetypes=[("Raw Image", "*.img")])
             if dst:
+                self.begin_tab_task("apa")
                 APAManager.backup_raw(
                     cmb_p.get(), dst,
                     cb_prog=lambda v: self.after(0, lambda: prog_apa.set(v)),
@@ -1699,6 +2099,7 @@ class MainApp(ctk.CTk):
             sound_fx.play_click()
             dst = filedialog.askdirectory()
             if dst:
+                self.begin_tab_task("apa")
                 APAManager.extract_contents(
                     cmb_p.get(), dst,
                     cb_prog=lambda v: self.after(0, lambda: prog_apa.set(v)),
@@ -1715,25 +2116,27 @@ class MainApp(ctk.CTk):
     def enter_more_tools(self, play_snd=True):
         if play_snd:
             sound_fx.play_tab()
-        self.lbl_sec.configure(text=t("nav_sec_tools"))
-        for k in self.nav_main:
-            self.btns[k].grid_remove()
-        self.btn_enter_more.grid_remove()
-        self.btn_back_more.grid(row=3, column=0, padx=10, pady=(2, 8), sticky="ew")
-        for i, k in enumerate(self.nav_more):
-            self.btns[k].grid(row=4 + i, column=0, padx=10, pady=1, sticky="ew")
+        with freeze_redraw(self.sb):
+            self.lbl_sec.configure(text=t("nav_sec_tools"))
+            for k in self.nav_main:
+                self.btns[k].grid_remove()
+            self.btn_enter_more.grid_remove()
+            self.btn_back_more.grid(row=3, column=0, padx=10, pady=(2, 8), sticky="ew")
+            for i, k in enumerate(self.nav_more):
+                self.btns[k].grid(row=4 + i, column=0, padx=10, pady=1, sticky="ew")
         if play_snd:
             self.show(self.nav_more[0], play_snd=False)
 
     def exit_more_tools(self):
         sound_fx.play_tab()
-        self.lbl_sec.configure(text=t("nav_sec_main"))
-        self.btn_back_more.grid_remove()
-        for k in self.nav_more:
-            self.btns[k].grid_remove()
-        for k in self.nav_main:
-            self.btns[k].grid()
-        self.btn_enter_more.grid()
+        with freeze_redraw(self.sb):
+            self.lbl_sec.configure(text=t("nav_sec_main"))
+            self.btn_back_more.grid_remove()
+            for k in self.nav_more:
+                self.btns[k].grid_remove()
+            for k in self.nav_main:
+                self.btns[k].grid()
+            self.btn_enter_more.grid()
         self.show("dash", play_snd=False)
 
     def _update_sidebar_status(self, usb_count: int):
@@ -1743,10 +2146,44 @@ class MainApp(ctk.CTk):
             txt = f"● USB: {usb_count} online" if usb_count > 0 else "○ USB: offline"
             lbl.configure(text=txt, text_color=col)
 
-    def show(self, k, play_snd=True):
-        target_page = self.pages.get(k)
-        if not target_page or self.cur == target_page:
+    def _sync_library_async(self):
+        if self._lib_syncing:
             return
+        self._lib_syncing = True
+
+        def _bg():
+            try:
+                before = len(self.library.games)
+                self.library.sync_drives(force=False)
+                if len(self.library.games) != before and self.winfo_exists():
+                    self.after(0, self.refresh_all)
+            except Exception:
+                pass
+            finally:
+                self._lib_syncing = False
+
+        threading.Thread(target=_bg, name="PS2Manager-LibSync", daemon=True).start()
+
+    def show(self, k, play_snd=True):
+        nav_key = "install" if k == "single_install" else k
+        if nav_key not in self.pages:
+            return
+
+        # Leaving previous tab revokes its "already viewing" grace (unless it still has active work!)
+        if self.cur_key and self.cur_key != nav_key:
+            self._tab_grace_set.discard(self.cur_key)
+
+        want_maint = self._should_show_maintenance(nav_key)
+        if not want_maint:
+            target_page = self.pages.get(nav_key)
+            if not target_page:
+                return
+            if self.cur == target_page and not self._showing_maint:
+                return
+        else:
+            target_page = None
+            if self.cur_key == nav_key and self._showing_maint:
+                return
 
         if play_snd:
             sound_fx.play_tab()
@@ -1758,54 +2195,62 @@ class MainApp(ctk.CTk):
                 pass
             self._anim_job = None
 
-        self.library.sync_drives()
-        nav_key = "install" if k == "single_install" else k
-        for b_key, b in self.btns.items():
-            if b_key == nav_key:
-                b.configure(fg_color=cfg.get_color("accent"), text_color="#FFFFFF")
-            else:
-                b.configure(fg_color="transparent", text_color=cfg.get_color("text_muted"))
+        # Non-blocking background drive sync so clicking a tab NEVER freezes the UI thread
+        self._sync_library_async()
 
-        if self.cur:
-            if isinstance(self.cur, IsoDownloadBrowserPage):
-                self.cur._sync_browser_visibility(False)
-            self.cur.place_forget()
+        # Only redraw the 2 affected sidebar buttons instead of all 19 buttons
+        prev_btn_key = self._active_nav_key
+        if prev_btn_key and prev_btn_key != nav_key and prev_btn_key in self.btns:
+            self.btns[prev_btn_key].configure(fg_color="transparent", text_color=cfg.get_color("text_muted"))
+        if nav_key in self.btns:
+            self.btns[nav_key].configure(fg_color=cfg.get_color("accent"), text_color="#FFFFFF")
+        self._active_nav_key = nav_key
 
-        self.cur = target_page
+        old_page = self.cur
+        is_webview_transition = isinstance(old_page, IsoDownloadBrowserPage) or isinstance(target_page, IsoDownloadBrowserPage)
+        if isinstance(old_page, IsoDownloadBrowserPage):
+            old_page._sync_browser_visibility(False)
+
         self.cur_key = nav_key
+        sys_logger.set_active_tab(nav_key)
         telemetry.on_tab_change(nav_key)
-        getattr(self.cur, "refresh", lambda: None)()
 
-        if cfg.is_potato() or not cfg.data.get("animations", True) or isinstance(self.cur, IsoDownloadBrowserPage):
-            self.cur.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
+        if want_maint:
+            with freeze_redraw(self.content):
+                if old_page is not None:
+                    old_page.place_forget()
+                self.cur = None
+                self._showing_maint = True
+                mv = self._ensure_maint_view()
+                btn_txt = self.btns[nav_key].cget("text").strip() if nav_key in self.btns else nav_key
+                mv.set_tab_label(btn_txt)
+                mv.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
+                mv.lift()
             return
 
-        style = cfg.data.get("anim_style", "Slide")
-        steps = 8 if style != "Step" else 2
+        self._showing_maint = False
+        self.cur = target_page
 
-        def animate_frame(step_i):
-            prog = step_i / steps
-            ease = 1.0 - ((1.0 - prog) ** 3)
-            if step_i >= steps:
-                self.cur.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
-                self._anim_job = None
-                return
-            if style == "Slide":
-                rx = 0.055 * (1.0 - ease)
-                self.cur.place(relx=rx, rely=0.0, relwidth=1.0, relheight=1.0)
-            elif style == "Rise":
-                ry = 0.05 * (1.0 - ease)
-                self.cur.place(relx=0.0, rely=ry, relwidth=1.0, relheight=1.0)
-            elif style == "Zoom":
-                sc = 0.94 + (0.06 * ease)
-                off = (1.0 - sc) / 2.0
-                self.cur.place(relx=off, rely=off, relwidth=sc, relheight=sc)
-            else:  # Step
-                rx = 0.02 * (1.0 - ease)
-                self.cur.place(relx=rx, rely=0.0, relwidth=1.0, relheight=1.0)
-            self._anim_job = self.after(15, lambda: animate_frame(step_i + 1))
+        if is_webview_transition:
+            if self._maint_view and self._maint_view.winfo_exists():
+                self._maint_view.place_forget()
+            if old_page is not None and old_page is not target_page:
+                old_page.place_forget()
+            getattr(self.cur, "refresh", lambda: None)()
+            self.cur.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
+            self.cur.update_idletasks()
+            return
 
-        animate_frame(1)
+        # Atomic single-frame page swap: refresh + layout + CTkCanvas paint finish BEFORE blit
+        # Eliminates background-before-options flash, flicker, and animation stutter completely
+        with freeze_redraw(self.content):
+            getattr(self.cur, "refresh", lambda: None)()
+            if self._maint_view and self._maint_view.winfo_exists():
+                self._maint_view.place_forget()
+            self.cur.place(relx=0.0, rely=0.0, relwidth=1.0, relheight=1.0)
+            self.cur.lift()
+            if old_page is not None and old_page is not target_page:
+                old_page.place_forget()
 
     def refresh_all_ui(self):
         cfg.apply_theme()
@@ -1815,7 +2260,40 @@ class MainApp(ctk.CTk):
         else:
             self.build_main_ui()
 
+    def force_close_app(self):
+        if self._remote_poll_job is not None:
+            try:
+                self.after_cancel(self._remote_poll_job)
+            except Exception:
+                pass
+            self._remote_poll_job = None
+        if self._remote_client is not None:
+            try:
+                self._remote_client.stop()
+            except Exception:
+                pass
+        try:
+            IsoDownloadBrowserPage.shutdown_all()
+        except Exception:
+            pass
+        try:
+            telemetry.shutdown()
+        except Exception:
+            pass
+        try:
+            self.destroy()
+        except Exception:
+            pass
+        sys.exit(0)
+
     def on_closing(self):
+        if self._block_overlay and self._block_overlay.winfo_exists():
+            self.force_close_app()
+            return
+        if self._patch_overlay and self._patch_overlay.winfo_exists() and self._patch_overlay.is_downloading:
+            sound_fx.play_error()
+            messagebox.showwarning(t("warning"), t("msg_download_warn"))
+            return
         if getattr(self, "active_downloads", 0) > 0:
             sound_fx.play_error()
             messagebox.showwarning(t("warning"), t("msg_download_warn"))
@@ -1825,16 +2303,7 @@ class MainApp(ctk.CTk):
             messagebox.showwarning(t("warning"), t("msg_corruption_warn"))
             return
         sound_fx.play_close()
-        try:
-            IsoDownloadBrowserPage.shutdown_all()
-        except Exception:
-            pass
-        try:
-            telemetry.shutdown()
-        except Exception:
-            pass
-        self.destroy()
-        sys.exit(0)
+        self.force_close_app()
 
     def check_interrupted_transfer(self):
         lock_file = os.path.join(APP_DATA_DIR, "active_transfer.lock")
@@ -1893,5 +2362,13 @@ class MainApp(ctk.CTk):
 
 
 if __name__ == "__main__":
-    app = MainApp()
-    app.mainloop()
+    app = None
+    try:
+        app = MainApp()
+        app.mainloop()
+    except SystemExit:
+        raise
+    except Exception as _fatal_ex:
+        _tb = traceback.format_exc()
+        report_critical_error(app, "Fechamento Inesperado do Programa (Fatal)", _fatal_ex, _tb, is_fatal=True)
+        sys.exit(1)

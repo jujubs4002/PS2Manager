@@ -32,4 +32,5 @@ py -m PyInstaller ^
   --hidden-import scripts.telemetry ^
   --hidden-import scripts.iso_browser ^
   --hidden-import scripts.web_host ^
+  --hidden-import scripts.remote_control ^
   --name "PS2Manager" ps2manager.py

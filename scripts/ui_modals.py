@@ -37,8 +37,16 @@ except Exception:
     _RESAMPLE_NEAREST = 0
 
 from scripts.core_backend import (
-    APP_VERSION, BASE_DIR, LANGS, cfg, db, t, sound_fx
+    APP_VERSION, BASE_DIR, LANGS, cfg, db, freeze_redraw, sys_logger, t, sound_fx
 )
+
+
+def _report_crit_modal(app, source: str, err):
+    try:
+        from scripts.remote_control import report_critical_error
+        report_critical_error(app, source, err)
+    except Exception:
+        messagebox.showerror(t("error"), str(err))
 from scripts.tool_workers import (
     DriveManager, UsbDetector, ArtScraperWorker, PCSX2Integration,
     DvdBurnerWorker, AppManager
@@ -180,7 +188,7 @@ class SetupFrame(ctk.CTkFrame):
         self.app.setup_frame = None
         self.app.build_main_ui()
         if hasattr(self.app, "check_remote_news"):
-            self.app.after(3500, self.app.check_remote_news)
+            self.app.after(150, self.app.check_remote_news)
 
 
 class _BITMAPINFOHEADER(ctypes.Structure):
@@ -718,11 +726,41 @@ class RemoteNoticeClient:
             return False
         nid = int(notice.get("id", 0) or 0)
         with cls._lock:
-            last_seen, seen_set = cls._seen_state()
-            if nid <= 0 or nid <= last_seen or nid in seen_set or nid in cls._dispatched_ids:
+            _last_seen, seen_set = cls._seen_state()
+            if nid <= 0 or nid in seen_set or nid in cls._dispatched_ids:
                 return False
             cls._dispatched_ids.add(nid)
             return True
+
+    @classmethod
+    def clear_dispatched(cls, news_id: int | None = None):
+        with cls._lock:
+            if news_id is None:
+                cls._dispatched_ids.clear()
+            else:
+                cls._dispatched_ids.discard(int(news_id))
+
+    @classmethod
+    def fetch_gist_fallback_async(cls, cb_found):
+        """One-shot non-blocking fallback check for legacy GitHub Gist feed only."""
+        def _worker():
+            ts_ms = int(time.time() * 1000)
+            raw_url = f"https://gist.githubusercontent.com/jujubs4002/{cls._FEED_ID}/raw/News.json?_={ts_ms}"
+            base_headers = {
+                "User-Agent": f"PS2Manager/{APP_VERSION}",
+                "Cache-Control": "no-cache, no-store, max-age=0",
+                "Pragma": "no-cache"
+            }
+            content = None
+            try:
+                content = cls._http_get_text(raw_url, base_headers, timeout=4)
+            except Exception:
+                content = None
+            notice = cls.parse_payload(content)
+            if cls._claim_dispatch(notice) and callable(cb_found):
+                cb_found(notice)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     @classmethod
     def fetch_async(cls, cb_found):
@@ -1225,7 +1263,7 @@ class ChangelogTimelineModal(ctk.CTkToplevel):
             ]
         },
         {
-            "ver": "v1.9", "date": "26/11/2026",
+            "ver": "v1.09", "date": "26/11/2026",
             "title": [
                 "ISO Browser & Telemetry Controls",
                 "Baixar ISOs (Navegador) & Telemetria",
@@ -1244,15 +1282,34 @@ class ChangelogTimelineModal(ctk.CTkToplevel):
             ]
         },
         {
+            "ver": "v1.10", "date": "27/11/2026",
+            "title": [
+                "Real-Time Sync, Patches & Feedback",
+                "Patches Obrigatórios, Feedback & Tempo Real",
+                "Patches Obrigatórios, Feedback & Tempo Real",
+                "Parches Obligatorios, Feedback y Tiempo Real",
+                "Патчи, Отзывы и Синхронизация в реальном времени",
+                "リアルタイム同期・必須パッチ＆フィードバック"
+            ],
+            "desc": [
+                "Instant Firebase SSE live sync, mandatory .zip hot-patch engine, in-app Feedback dialog in Settings, per-tab smart maintenance protection, and offscreen Chromium ISO browser locked inside PS2Manager.",
+                "Sincronização instantânea via Firebase SSE, sistema de patch obrigatório por .zip, envio de Feedback direto nas Configurações, manutenção inteligente por aba sem interromper tarefas ativas e navegador de ISOs 100% fixo dentro do app.",
+                "Sincronização instantânea via Firebase SSE, sistema de patch obrigatório por .zip, envio de Feedback nas Definições, manutenção inteligente por aba e navegador de ISOs 100% fixo.",
+                "Sincronización instantánea Firebase SSE, sistema de parches obligatorios .zip, botón Enviar Feedback en Configuración, mantenimiento inteligente por pestaña y navegador ISO fijo.",
+                "Мгновенная синхронизация Firebase SSE, обязательные .zip-патчи, отправка отзывов в настройках и умное техобслуживание вкладок.",
+                "Firebase SSEリアルタイム同期、必須.zipパッチシステム、設定内のフィードバック送信、作業中を保護するタブメンテナンス機能を搭載。"
+            ]
+        },
+        {
             "ver": "v2.0+", "date": "Future",
             "title": ["Future Update", "Próxima Atualização", "Próxima Atualização", "Futura Actualización", "Будущее обновление", "将来のアップデート"],
             "desc": [
-                "No future updates currently planned. Enjoy all features of PS2Manager v1.9!",
-                "Nenhuma atualização planejada no momento. Aproveite todos os recursos da v1.9!",
-                "Nenhuma atualização planeada no momento. Aproveite todos os recursos da v1.9!",
-                "No hay actualizaciones planificadas actualmente. ¡Disfruta de PS2Manager v1.9!",
-                "На данный момент обновлений не планируется. Наслаждайтесь всеми функциями v1.9!",
-                "現在計画されている更新はありません。v1.9の全機能をお楽しみください！"
+                "No future updates currently planned. Enjoy all features of PS2Manager v1.10!",
+                "Nenhuma atualização planejada no momento. Aproveite todos os recursos da v1.10!",
+                "Nenhuma atualização planeada no momento. Aproveite todos os recursos da v1.10!",
+                "No hay actualizaciones planificadas actualmente. ¡Disfruta de PS2Manager v1.10!",
+                "На данный момент обновлений не планируется. Наслаждайтесь всеми функциями v1.10!",
+                "現在計画されている更新はありません。v1.10の全機能をお楽しみください！"
             ]
         }
     ]
@@ -1267,7 +1324,7 @@ class ChangelogTimelineModal(ctk.CTkToplevel):
         apply_window_icon(self)
         self.after(80, lambda: apply_window_icon(self))
 
-        self.cur_idx = 9
+        self.cur_idx = 10
         lang_code = cfg.data.get("language", "PT_BR")
         self.lang_idx = LANGS.get(lang_code, 1)
 
@@ -1564,7 +1621,7 @@ class CheatEditorModal(ctk.CTkToplevel):
             self.destroy()
         except Exception as e:
             sound_fx.play_error()
-            messagebox.showerror(t("error"), f"{t('cht_err')} {e}")
+            _report_crit_modal(self.app, "Editor de Cheats (.CHT)", e)
 
 
 class AddCheatModal(ctk.CTkToplevel):
@@ -1767,13 +1824,15 @@ class EmulatorTestPage(ctk.CTkFrame):
         sound_fx.play_click()
         g = next((x for x in self.app.library.games if x['name'] == self.var_game.get()), None)
         if g:
-            PCSX2Integration.test_iso(g['path'], lambda e: messagebox.showerror(t("error"), e))
+            sys_logger.log_event("PCSX2", "Executando jogo no PCSX2", game=g['name'], path=g['path'])
+            PCSX2Integration.test_iso(g['path'], lambda e: _report_crit_modal(self.app, "Emulador PCSX2", e))
 
     def run_external(self):
         sound_fx.play_click()
         f = filedialog.askopenfilename(filetypes=[(t("iso_files"), "*.iso *.zso *.bin")])
         if f:
-            PCSX2Integration.test_iso(f, lambda e: messagebox.showerror(t("error"), e))
+            sys_logger.log_event("PCSX2", "Executando ISO externa no PCSX2", path=f)
+            PCSX2Integration.test_iso(f, lambda e: _report_crit_modal(self.app, "Emulador PCSX2", e))
 
 
 class DvdBurnerPage(ctk.CTkFrame):
@@ -1840,9 +1899,13 @@ class DvdBurnerPage(ctk.CTkFrame):
         target_b = next((b for b in burners if b['name'] == drv_name), None)
         self.btn_burn.configure(state="disabled")
         self.prog.set(0)
+        if hasattr(self.app, "begin_tab_task"):
+            self.app.begin_tab_task("burn")
 
         def _burn_done(_res):
             def _ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("burn")
                 self.btn_burn.configure(state="normal")
                 sound_fx.play_success()
                 messagebox.showinfo(t("success"), t("burn_done"))
@@ -1850,9 +1913,11 @@ class DvdBurnerPage(ctk.CTkFrame):
 
         def _burn_err(e):
             def _ui():
+                if hasattr(self.app, "end_tab_task"):
+                    self.app.end_tab_task("burn")
                 self.btn_burn.configure(state="normal")
                 sound_fx.play_error()
-                messagebox.showerror(t("burn_err_title"), str(e))
+                _report_crit_modal(self.app, "Gravador de DVD", e)
             self.app.after(0, _ui)
 
         DvdBurnerWorker.burn(
