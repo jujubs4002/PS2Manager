@@ -1,0 +1,7 @@
+NOTA SOBRE 7-ZIP EM WINDOWS 32-BIT (x86)
+========================================
+O PS2Manager V1.11 detecta automaticamente a arquitetura do tools/7z.exe.
+Em Windows 32-bit puro, se tools/7z.exe for 64-bit, o PS2Manager evita o WinError 216
+e faz fallback seguro para tools/7z_x86.exe, 7-Zip 32-bit instalado no sistema, tar.exe ou Python zipfile.
+Para maxima velocidade em 32-bit, antes de compilar o .exe final, substitua tools/7z.exe e tools/7z.dll
+pelos binarios oficiais 7-Zip 32-bit x86 (ou adicione tools/7z_x86.exe).

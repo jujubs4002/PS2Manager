@@ -1,0 +1,6 @@
+{
+  "patch_version": 1,
+  "pc_target": "1.11",
+  "app_version": "V1.11",
+  "notes": "PS2Manager V1.11 base release: CTk fixes, PS2 Hardware Studio Beta UI, Modo Natal com neve, Conversor em Lote ISO<->ZSO com estimativa, Debug Console, Setup 5 etapas, Patch Engine V2, Instalador 6 etapas e suporte multiplataforma."
+}

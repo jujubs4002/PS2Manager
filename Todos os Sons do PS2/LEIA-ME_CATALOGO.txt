@@ -1,0 +1,154 @@
+================================================================================
+  TODOS OS SONS DO PLAYSTATION 2 (PS2) - COLECAO COMPLETA
+================================================================================
+Gerado em: 2026-12-02 09:28
+
+Esta colecao reune todos os sons do sistema PlayStation 2 (BIOS/OSDSYS,
+sequencias musicais de inicializacao, menu/relogio, logo de jogo, Tela Vermelha
+da Morte / RSOD, todos os samples brutos da BIOS SCPH-10000 e Retail com pitch
+nativo exato, efeitos de interface prontos, PlayStation Broadband Navigator
+(PSBBN), PSX DVR DESR-5000/7000 com a primeira XMB, e gravacoes reais do
+hardware fisico do console PS2).
+
+Fontes pesquisadas e arquivadas:
+- Internet Archive: PlayStation 2 System Software Music (Takafumi Fujisawa, 2000)
+- Internet Archive: PlayStation 2 - System BIOS - Everything (mirror The Sounds Resource / SCPH-10000)
+- Internet Archive: PlayStation 1 & 2 Sounds (rip WarmOddities91 com pitches nativos SPU2)
+- Internet Archive: Computer and Console Boot Sounds Compilation (Boot WAV lossless)
+- Internet Archive: Sony PlayStation 2 Red Screen of Death (captures)
+- Internet Archive: DESR / PSX DVR System Sounds
+- Internet Archive: Physical PlayStation 2 Console Sound Effects
+- GitHub: Junomede/PS2-System-Sounds, NathanNeurotic/Launchstation (APCM decodificado),
+          SaifRJ/playstation-2-ui-redesign, jegesmedve09/Free-BBN (PSBBN)
+
+================================================================================
+  INDICE COMPLETO DE ARQUIVOS
+================================================================================
+
+[01 - Inicializacao, Logo e Transicoes] (6 arquivos de audio)
+  - 01 - PS2 Boot Inicializacao (Lossless WAV).wav | 00:00:13.23 | 2279.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, stereo, s16, 1411 kb/s
+  - 02 - PS2 Startup Oficial (System Software).mp3 | 00:00:13.03 | 370.4 KB | mp3, 48000 Hz, stereo, s16p, 220 kb/s
+  - 03 - PS2 Startup Estendido (17s 320kbps).mp3 | 00:00:17.01 | 665.4 KB | mp3, 44100 Hz, stereo, s16p, 320 kb/s
+  - 04 - PS2 Logo Ao Iniciar Jogo (SNDLOGOS).mp3 | 00:00:02.04 | 72.9 KB | mp3, 48000 Hz, stereo, s16p, 211 kb/s
+  - 05 - PS2 Retorno ao Menu - Browser para Menu (SNDTNNLS).mp3 | 00:00:08.54 | 238.4 KB | mp3, 48000 Hz, stereo, s16p, 209 kb/s
+  - 06 - PS2 Boot Curto (ADPCM Decodificado).wav | 00:00:02.94 | 253.4 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+
+[02 - Menu, Navegador e Ambiente (Clock-Browser)] (3 arquivos de audio)
+  - 01 - PS2 Menu e Navegador Ambiente Completo 10min (SNDCLOKS).mp3 | 00:10:00.02 | 16115.6 KB | mp3, 48000 Hz, stereo, s16p, 219 kb/s
+  - 02 - PS2 Menu Ambiente Curto 2min.mp3 | 00:02:18.86 | 2169.8 KB | mp3, 48000 Hz, stereo, s16p, 128 kb/s
+  - 03 - PS2 Menu Ambiente Loop 1min.mp3 | 00:01:08.05 | 1363.3 KB | mp3, 44100 Hz, stereo, s16p, 164 kb/s
+
+[03 - Tela Vermelha da Morte (RSOD) e Erros] (3 arquivos de audio)
+  - 01 - PS2 Tela Vermelha da Morte - RSOD Completo 3min (SNDWARNS).mp3 | 00:03:06.67 | 4597.8 KB | mp3, 44100 Hz, stereo, s16p, 201 kb/s
+  - 02 - PS2 Tela Vermelha da Morte - RSOD Captura Console 48s.mp3 | 00:00:48.02 | 937.0 KB | mp3, 48000 Hz, stereo, s16p, 159 kb/s
+  - 03 - PS2 Tela Vermelha da Morte - RSOD Curto 7s.mp3 | 00:00:06.74 | 107.0 KB | mp3, 44100 Hz, stereo, s16p, 128 kb/s
+
+[04 - Interface e Menu (Efeitos Prontos e Nomeados)] (17 arquivos de audio)
+  - 01 - Cursor Mover (Estereo com Reverb).mp3 | 00:00:00.21 | 3.7 KB | mp3, 44100 Hz, stereo, s16p, 136 kb/s
+  - 02 - Confirmar Selecionar (Estereo com Reverb).mp3 | 00:00:00.89 | 8.9 KB | mp3, 44100 Hz, stereo, s16p, 82 kb/s
+  - 03 - Cursor Mover (PS2 ADPCM).wav | 00:00:00.08 | 7.0 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - 04 - Confirmar (PS2 ADPCM).wav | 00:00:00.31 | 26.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - 05 - Cancelar Voltar (PS2 ADPCM).wav | 00:00:00.20 | 17.4 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - 06 - Mensagem Alerta (PS2 ADPCM).wav | 00:00:00.63 | 54.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - 07 - Transicao de Menu (PS2 ADPCM).wav | 00:00:00.22 | 19.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - 08 - Dispositivo Conectado (PS2 ADPCM).wav | 00:00:00.62 | 53.6 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - 09 - Dispositivo Desconectado (PS2 ADPCM).wav | 00:00:00.62 | 53.6 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - 10 - Botao Pressionar (BIOS Raw).wav | 00:00:00.08 | 3.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - 11 - Abrir Confirmar (BIOS Raw).wav | 00:00:00.78 | 33.9 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - 12 - Fechar Cancelar (BIOS Raw).wav | 00:00:00.37 | 16.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - 13 - Maximizar Expandir (BIOS Raw).wav | 00:00:01.33 | 57.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - 14 - Minimizar Recolher (BIOS Raw).wav | 00:00:01.02 | 44.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - 15 - Erro Invalido (BIOS Raw).wav | 00:00:00.20 | 8.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - 16 - Notificacao Memory Card (BIOS Raw).wav | 00:00:00.51 | 22.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - 17 - Aguardando Swell Ambiente (BIOS Raw).wav | 00:00:07.82 | 336.7 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+
+[05 - BIOS PS2 Completo - SCPH-10000 (22 WAVs Originais)] (22 arquivos de audio)
+  - SCPH-10000_00000.wav | 00:00:07.82 | 336.7 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00001.wav | 00:00:02.65 | 114.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00002.wav | 00:00:02.23 | 96.3 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00003.wav | 00:00:03.62 | 156.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00004.wav | 00:00:03.51 | 151.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00005.wav | 00:00:04.01 | 172.9 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00006.wav | 00:00:12.03 | 518.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00007.wav | 00:00:09.64 | 415.4 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00008.wav | 00:00:12.86 | 553.8 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00009.wav | 00:00:10.52 | 453.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00010.wav | 00:00:26.06 | 2244.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - SCPH-10000_00011.wav | 00:00:04.65 | 200.6 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00012.wav | 00:00:00.20 | 8.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00013.wav | 00:00:01.02 | 44.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00014.wav | 00:00:01.33 | 57.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00015.wav | 00:00:00.08 | 3.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00016.wav | 00:00:00.78 | 33.9 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00017.wav | 00:00:00.37 | 16.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00018.wav | 00:00:00.51 | 22.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00019.wav | 00:00:00.90 | 39.0 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00020.wav | 00:00:00.60 | 26.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - SCPH-10000_00021.wav | 00:00:00.45 | 19.6 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+
+[06 - BIOS PS2 Retail - Pitch Nativo Exato (17 WAVs)] (17 arquivos de audio)
+  - PS2_BIOS_Retail_01.wav | 00:00:07.82 | 336.7 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_02.wav | 00:00:01.33 | 57.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_03.wav | 00:00:01.18 | 50.7 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_04.wav | 00:00:01.82 | 78.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_05.wav | 00:00:01.77 | 76.4 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_06.wav | 00:00:02.01 | 86.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_07.wav | 00:00:00.03 | 1.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_08.wav | 00:00:08.39 | 372.0 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22696 Hz, mono, s16, 363 kb/s
+  - PS2_BIOS_Retail_09.wav | 00:00:03.56 | 157.8 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22696 Hz, mono, s16, 363 kb/s
+  - PS2_BIOS_Retail_10.wav | 00:00:00.39 | 8.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 11025 Hz, mono, s16, 176 kb/s
+  - PS2_BIOS_Retail_11.wav | 00:00:01.02 | 44.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_12.wav | 00:00:01.33 | 57.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_13.wav | 00:00:00.08 | 3.5 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_14.wav | 00:00:00.78 | 33.8 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_15.wav | 00:00:00.37 | 16.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_16.wav | 00:00:00.51 | 22.2 KB | pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
+  - PS2_BIOS_Retail_17.wav | 00:00:00.45 | 38.9 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - info_pitches_e_loops.txt | 0.9 KB (texto/referencia)
+
+[07 - Pack Interface PS2 para PC e Steam Deck (17 WAVs)] (17 arquivos de audio)
+  - deck_ui_achievement_toast.wav | 00:00:03.92 | 1351.8 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_bumper_end_02.wav | 00:00:00.37 | 126.1 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_default_activation.wav | 00:00:00.84 | 290.0 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_hide_modal.wav | 00:00:01.37 | 470.6 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_into_game_detail.wav | 00:00:00.87 | 298.3 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_launch_game.wav | 00:00:01.40 | 482.2 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_misc_10.wav | 00:00:01.34 | 460.7 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_navigation.wav | 00:00:01.34 | 460.7 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_out_of_game_detail.wav | 00:00:00.92 | 316.5 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_show_modal.wav | 00:00:01.39 | 478.9 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_side_menu_fly_in.wav | 00:00:00.91 | 314.9 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_side_menu_fly_out.wav | 00:00:00.91 | 314.9 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_switch_toggle_off.wav | 00:00:00.48 | 164.2 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_switch_toggle_on.wav | 00:00:00.48 | 164.2 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_tab_transition_01.wav | 00:00:00.86 | 295.0 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_toast.wav | 00:00:03.92 | 1351.8 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+  - deck_ui_volume.wav | 00:00:01.39 | 480.5 KB | pcm_f32le ([3][0][0][0] / 0x0003), 44100 Hz, stereo, flt, 2822 kb/s
+
+[08 - PlayStation Broadband Navigator (PSBBN)] (2 arquivos de audio)
+  - 01 - PSBBN Inicializacao (Startup).wav | 00:00:05.07 | 475.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 48000 Hz, mono, s16, 768 kb/s
+  - 02 - PSBBN Menu Principal Ambiente.mp3 | 00:09:27.41 | 10904.9 KB | mp3, 48000 Hz, stereo, s16p, 157 kb/s
+
+[09 - PSX DVR (DESR-5000 e DESR-7000 - XMB do PS2)] (7 arquivos de audio)
+  - ACCEPT_1_44.wav | 00:00:01.97 | 169.3 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - CANCEL_1_2_44.wav | 00:00:01.09 | 94.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - CANCEL_1_3_44.wav | 00:00:01.00 | 86.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - CURSOR_02_44.wav | 00:00:00.08 | 6.6 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - DIALOGUE_1_44.wav | 00:00:01.57 | 135.1 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - SNDSE00BD_0.wav | 00:00:04.00 | 344.6 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+  - SNDSE00BD_1.wav | 00:00:04.00 | 344.6 KB | pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s
+
+[10 - Hardware Fisico do Console PS2 (Botoes, Bandeja, Cooler)] (9 arquivos de audio)
+  - 01 - Chave da Fonte (Power Supply Switch).ogg | 00:00:00.87 | 26.8 KB | vorbis, 48000 Hz, mono, fltp, 239 kb/s
+  - 02 - Botao Power (Power Button Press).ogg | 00:00:00.42 | 16.8 KB | vorbis, 48000 Hz, mono, fltp, 239 kb/s
+  - 03 - Botao Eject (Eject Button Press).ogg | 00:00:00.43 | 16.9 KB | vorbis, 48000 Hz, mono, fltp, 239 kb/s
+  - 04 - Bandeja de Disco Abrindo (Disc Drive Eject).ogg | 00:00:02.24 | 64.7 KB | vorbis, 48000 Hz, mono, fltp, 239 kb/s
+  - 05 - Bandeja de Disco Fechando (Disc Drive Insert).ogg | 00:00:02.18 | 61.7 KB | vorbis, 48000 Hz, mono, fltp, 239 kb/s
+  - 06 - Memory Card Inserindo (Memory Card Insert).ogg | 00:00:01.94 | 60.6 KB | vorbis, 48000 Hz, mono, fltp, 239 kb/s
+  - 07 - Memory Card Removendo (Memory Card Eject).ogg | 00:00:00.95 | 30.8 KB | vorbis, 48000 Hz, mono, fltp, 239 kb/s
+  - 08 - Cooler Ventoinha Ambiente (Cooling Fan).ogg | 00:00:22.49 | 609.1 KB | vorbis, 48000 Hz, mono, fltp, 239 kb/s
+  - 09 - Cooler Ventoinha Loop (Cooling Fan Loop).ogg | 00:00:05.63 | 154.0 KB | vorbis, 48000 Hz, mono, fltp, 239 kb/s
+
+================================================================================
+TOTAL: 103 arquivos de audio | 57.11 MB | Erros de integridade: 0
+================================================================================

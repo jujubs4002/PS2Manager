@@ -1,0 +1,17 @@
+01: 22050Hz, Mono, 172340 Samples, Loop Info: N/A
+02: 22050Hz, Mono, 29232 Samples, Loop Info: 56-29232
+03: 22050Hz, Mono, 25956 Samples, Loop Info: 2660-25956
+04: 22050Hz, Mono, 40152 Samples, Loop Info: 420-40152
+05: 22050Hz, Mono, 39088 Samples, Loop Info: 868-39088
+06: 22050Hz, Mono, 44268 Samples, Loop Info: 28-44268)
+07: ?????Hz, Mono, 616 Samples, Loop Info: 76-616
+08: 22696Hz, Mono, 190456 Samples, Loop Info: 169820-190456
+09: 22696Hz, Mono, 80780 Samples, Loop Info: 45584-80780
+10: 11025Hz, Mono, 4340 Samples, Loop Info: N/A
+11: 22050Hz, Mono, 22596 Samples, Loop Info: N/A
+12: 22050Hz, Mono, 29232 Samples, Loop Info: N/A
+13: 22050Hz, Mono, 1764 Samples, Loop Info: N/A
+14: 22050Hz, Mono, 17304 Samples, Loop Info: N/A
+15: 22050Hz, Mono, 8232 Samples, Loop Info: N/A
+16: 22050Hz, Mono, 11340 Samples, Loop Info: N/A
+17: 44100Hz, Mono, 19908 Samples, Loop Info: N/A
